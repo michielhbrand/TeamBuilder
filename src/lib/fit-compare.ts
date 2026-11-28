@@ -9,7 +9,9 @@ export interface FitComparisonEntry {
   applicantId: string
   name: string
   stageName: string
-  summary: FitSummary
+  summary?: FitSummary
+  stale?: boolean
+  excludedReason?: string | null
 }
 
 export interface FitComparisonOptions {
@@ -18,7 +20,13 @@ export interface FitComparisonOptions {
   selection: FitComparisonSelection
 }
 
-export interface FitComparisonRow extends FitComparisonEntry {
+export interface FitComparisonRow {
+  applicantId: string
+  name: string
+  stageName: string
+  summary: FitSummary | null
+  stale: boolean
+  excludedReason: string | null
   shares: Record<FitWeightKey, number | null>
   total: number | null
   tier: 0 | 1
@@ -67,26 +75,43 @@ export function parseFitWeights(value: unknown): FitWeights {
   return isValidFitWeights(value) ? { ...value } : { ...DEFAULT_FIT_WEIGHTS }
 }
 
+const COUNTER_WEIGHT: Record<FitWeightKey, FitWeightKey> = {
+  minimum: 'recommended',
+  recommended: 'skills',
+  skills: 'recommended',
+}
+
 export function rebalanceWeights(
   weights: FitWeights,
   key: FitWeightKey,
   value: number,
 ): FitWeights {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(value) || 0)))
-  const firstKey: FitWeightKey = key === 'minimum' ? 'recommended' : 'minimum'
-  const secondKey: FitWeightKey = key === 'skills' ? 'recommended' : 'skills'
+  const counterKey = COUNTER_WEIGHT[key]
+  const thirdKey = FIT_WEIGHT_KEYS.find((item) => item !== key && item !== counterKey) ?? 'skills'
   const remaining = 100 - clamped
-  const otherTotal = Number(weights[firstKey]) + Number(weights[secondKey])
-  const first =
-    otherTotal > 0
-      ? Math.round((remaining * Number(weights[firstKey])) / otherTotal)
-      : Math.floor(remaining / 2)
+  const counterBase = Number(weights[counterKey])
+  const keyBase = Number(weights[key])
+  const thirdBase = Number(weights[thirdKey])
+
+  if (counterBase + keyBase + thirdBase === 0) {
+    const counter = Math.floor(remaining / 2)
+
+    return {
+      ...weights,
+      [key]: clamped,
+      [counterKey]: counter,
+      [thirdKey]: remaining - counter,
+    }
+  }
+
+  const counter = Math.max(0, Math.min(remaining, Math.round(counterBase + keyBase - clamped)))
 
   return {
     ...weights,
     [key]: clamped,
-    [firstKey]: first,
-    [secondKey]: remaining - first,
+    [counterKey]: counter,
+    [thirdKey]: remaining - counter,
   }
 }
 
@@ -167,10 +192,12 @@ export function minimumTier(summary: FitSummary): 0 | 1 {
 }
 
 function compareFallback(left: FitComparisonRow, right: FitComparisonRow): number {
-  const summary = compareFitSummaries(left.summary, right.summary)
+  if (left.summary && right.summary) {
+    const summary = compareFitSummaries(left.summary, right.summary)
 
-  if (summary !== 0) {
-    return summary
+    if (summary !== 0) {
+      return summary
+    }
   }
 
   return left.name.localeCompare(right.name)
@@ -240,18 +267,27 @@ export function buildFitComparison(
   options: FitComparisonOptions,
 ): FitComparisonRow[] {
   const rows = entries.map((entry) => {
-    const comparable = FIT_WEIGHT_KEYS.some(
-      (key) => options.selection[key] && entry.summary[key].total > 0,
+    const summary = entry.summary ?? null
+    const shares = summary
+      ? selectedShares(summary, options.selection)
+      : { minimum: null, recommended: null, skills: null }
+    const comparable = Boolean(
+      summary && FIT_WEIGHT_KEYS.some((key) => options.selection[key] && summary[key].total > 0),
     )
 
     return {
-      ...entry,
-      shares: selectedShares(entry.summary, options.selection),
+      applicantId: entry.applicantId,
+      name: entry.name,
+      stageName: entry.stageName,
+      summary,
+      stale: Boolean(entry.stale),
+      excludedReason: entry.excludedReason ?? null,
+      shares,
       total:
-        options.mode === 'custom'
-          ? weightedFitScore(entry.summary, options.weights, options.selection)
+        summary && options.mode === 'custom'
+          ? weightedFitScore(summary, options.weights, options.selection)
           : null,
-      tier: minimumTier(entry.summary),
+      tier: summary ? minimumTier(summary) : 0,
       comparable,
     }
   })

@@ -62,6 +62,7 @@ export interface Board {
   openPositions: number
   deadline: string
   openedAt: string
+  updatedAt?: string
   steps: PipelineStep[]
   candidates: Candidate[]
   jobSpecPath?: string | null

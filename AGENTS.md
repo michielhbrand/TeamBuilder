@@ -116,9 +116,9 @@ npm run build
   name. A penalty is one per miss plus half per partial match; only complete analyses with at
   least one requirement rank.
 - `src/lib/fit-compare.ts` — pure board-level Candidate Comparison: default weights (50 / 30 /
-  20), weight parsing and slider rebalancing, met-share per group, the Default group-priority
-  order with a minimum gate, the Custom weights order without a gate, and the comparison
-  ordering. It never changes the lexicographic stage ranking.
+  20), weight parsing and adjacent-counter slider rebalancing, met-share per group, the Default
+  group-priority order with a minimum gate, the Custom weights order without a gate, and the
+  comparison ordering. It also keeps stale and excluded rows last with their reason.
 - `src/lib/history-api.ts` — select-only reads of `public.hiring_monthly` and
   `public.hire_history` with their row mappers. Both fetchers page through `fetchAllPages` in
   1000-row `.range()` pages (the API caps a response at 1000 rows), and `fetchHireHistory` only
@@ -212,10 +212,10 @@ npm run build
 - `src/components/BoardSwitcher.vue` — "Switch role" button (with a `/` hint) beside the board
   title that opens a searchable menu for switching between role boards.
 - `src/components/BoardColumn.vue` — one pipeline stage column with a name and count pill,
-  passing any stage fit ranks to its cards.
+  ordered by time in stage (longest first), forwarding fit-refresh requests.
 - `src/components/CandidateCard.vue` — quiet applicant card (avatar, name button, role, star,
-  "N days in stage", optional fit badge) with a hover/focus tools tray: move back, move
-  forward, and an overflow menu (Open profile, Move to..., Hire, Reject).
+  "N days in stage", optional Min/Rec counts, stale flag with refresh) with a hover/focus tools
+  tray: move back, move forward, and an overflow menu (Open profile, Move to..., Hire, Reject).
 - `src/components/StageTabs.vue` — `role="tablist"` stage pills with counts; the phone (up to
   720px) board shows one stage at a time.
 - `src/components/ApplicantDrawer.vue` — right-side applicant profile: header (avatar, name,
@@ -237,11 +237,13 @@ npm run build
   the met / partly met / not shown shapes. `src/lib/fit-view.ts` holds the status wording and
   verdict headline. A missing minimum is the only danger-colored requirement.
 - `src/components/FitComparisonPanel.vue` — the board's collapsible **Candidate Comparison**
-  band, including the Custom weights slider dialog and the phone full-screen sheet.
+  band, including the Custom weights slider dialog with its `updated_at` conflict warning and
+  the phone full-screen sheet.
 - `src/components/FitComparisonContent.vue` — comparison toolbar (group toggles, Default /
-  Custom weights), legend, empty states, and the excluded-applicant note.
+  Custom weights), legend, empty states, stale/excluded notes, and refresh forwarding.
 - `src/components/FitComparisonChart.vue` — grouped met-share bars per active applicant, shared
-  0–100% axis, tooltips, and a visually hidden data table.
+  0–100% axis, stale and greyed excluded rows with refresh buttons, tooltips, and a visually
+  hidden data table.
 - `src/components/FitConsentDialog.vue` — per-analysis consent dialog for sending redacted CV
   and skills data to the hosted model.
 - `src/components/ResyncCvDialog.vue` — after a CV replacement, asks whether to re-sync
@@ -283,7 +285,8 @@ npm run build
 - `src/views/BoardView.vue` — stage-column pipeline for one role: `PageHeader` with
   breadcrumb, switch-role button, meta chips, Job spec, Add applicant, and a Board menu; a
   collapsible Candidate Comparison band; stage tabs at 720px and below; and a collapsible
-  closed-applicants summary row. Each stage is always sorted by CV-fit ranking.
+  closed-applicants summary row. Each stage is ordered by time in stage, longest first, with no
+  fit rank; the comparison chart is the primary rank indicator.
 - `src/views/AccountView.vue` — protected session, identity, full-name editing, and password
   reset.
 - `src/styles/orbital.css` — locked design tokens, layout primitives, board styling, and
@@ -504,20 +507,23 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   `public.board_requirement_sets`. This ensures every candidate is assessed against identical
   requirement wording. Generic headings like "Requirements" or "Qualifications" count as
   minimum requirements only when no explicit minimum section exists.
-- Only complete fit analyses with at least one requirement are ranked. Ranking is lexicographic
-  ascending by minimum penalty (one per miss, half per partial), minimum misses, recommended
-  penalty, recommended misses, skills penalty, skills misses, then name. This means any
-  candidate with zero minimum misses ranks above all candidates with a minimum miss.
-- The board's Candidate Comparison is separate from the stage ranking. It includes all active
+- Only complete fit analyses with at least one requirement are ranked by the shared fit key.
+  Ranking is lexicographic ascending by minimum penalty (one per miss, half per partial),
+  minimum misses, recommended penalty, recommended misses, skills penalty, skills misses, then
+  name. This key still powers the drawer verdict; stage columns no longer sort by it.
+- The board's Candidate Comparison is the primary rank indicator. It includes all active
   applicants on the board and uses a met-share of `(full + 0.5 × partial) / total` per group.
   **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares; it
   shows positions instead of a combined score. **Custom weights** uses saved per-board
   percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted total. Group
   chips remove a group from the chart and the ordering; the Default gate still applies when
-  Minimum is hidden. The Custom weights dialog uses horizontal sliders that keep the total at
-  100 by rebalancing the other two. Weight changes persist on `public.boards.fit_weights` and
-  reorder the chart only — stage columns and cards stay minimum-first. Documented gaps live in
-  `docs/FIT_COMPARISON.md`.
+  Minimum is hidden. Stale analyses stay in the order with a Stale flag and refresh action;
+  active applicants without a complete analysis are shown last with greyed bars, a reason, and
+  a refresh action. Refreshing from a card or chart opens `FitConsentDialog` in place. The
+  Custom weights dialog uses horizontal sliders that move the adjacent counter first and spill
+  into the third when it reaches zero; it shows `boards.updated_at` and warns about conflicts.
+  Weight changes persist on `public.boards.fit_weights` and reorder the chart only. Stage columns
+  are ordered by time in stage, longest first. Documented gaps live in `docs/FIT_COMPARISON.md`.
 - Replacing an applicant's CV opens a `ResyncCvDialog` asking whether to re-sync education,
   experience, and skills from the new CV or keep the existing profile details.
 - Do not add LinkedIn or other third-party profile scraping. LinkedIn blocks automated

@@ -55,6 +55,7 @@ export const useBoardsStore = defineStore('boards', () => {
       local.department = remoteBoard.department
       local.openPositions = remoteBoard.openPositions
       local.deadline = remoteBoard.deadline
+      local.updatedAt = remoteBoard.updatedAt
       local.jobSpecPath = remoteBoard.jobSpecPath
       local.jobSpecName = remoteBoard.jobSpecName
       local.fitWeights = remoteBoard.fitWeights
@@ -127,6 +128,7 @@ export const useBoardsStore = defineStore('boards', () => {
 
       if (board) {
         Object.assign(board, input)
+        board.updatedAt = new Date().toISOString()
       }
 
       return true

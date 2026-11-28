@@ -70,12 +70,14 @@ describe('history mappers', () => {
       open_positions: 1,
       deadline: '2026-12-01',
       created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-02-01T00:00:00.000Z',
       job_spec_path: null,
       job_spec_name: null,
       board_columns: [],
       applicants: [],
     }
     expect(mapBoard(row).openedAt).toBe('2026-01-01T00:00:00.000Z')
+    expect(mapBoard(row).updatedAt).toBe('2026-02-01T00:00:00.000Z')
   })
 })
 

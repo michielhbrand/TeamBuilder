@@ -103,15 +103,31 @@ describe('parseFitWeights', () => {
 })
 
 describe('rebalanceWeights', () => {
-  it('keeps the total at 100 and redistributes the other two proportionally', () => {
+  it('moves the adjacent counter first and keeps the total at 100', () => {
     expect(rebalanceWeights(DEFAULT_FIT_WEIGHTS, 'minimum', 60)).toEqual({
       minimum: 60,
-      recommended: 24,
-      skills: 16,
+      recommended: 20,
+      skills: 20,
     })
   })
 
-  it('splits the remainder equally when the other two are zero', () => {
+  it('spills into the third weight when the adjacent counter reaches zero', () => {
+    expect(rebalanceWeights({ minimum: 50, recommended: 0, skills: 50 }, 'minimum', 60)).toEqual({
+      minimum: 60,
+      recommended: 0,
+      skills: 40,
+    })
+  })
+
+  it('uses skills as the counter for recommended and minimum as the third', () => {
+    expect(rebalanceWeights(DEFAULT_FIT_WEIGHTS, 'recommended', 0)).toEqual({
+      minimum: 50,
+      recommended: 0,
+      skills: 50,
+    })
+  })
+
+  it('splits the remainder equally when every weight is zero', () => {
     expect(rebalanceWeights({ minimum: 0, recommended: 0, skills: 0 }, 'minimum', 40)).toEqual({
       minimum: 40,
       recommended: 30,
@@ -127,11 +143,19 @@ describe('rebalanceWeights', () => {
     })
   })
 
-  it('keeps a zero weight at zero when the other has a value', () => {
+  it('keeps a zero third weight at zero when the counter can absorb the change', () => {
     expect(rebalanceWeights({ minimum: 50, recommended: 50, skills: 0 }, 'minimum', 40)).toEqual({
       minimum: 40,
       recommended: 60,
       skills: 0,
+    })
+  })
+
+  it('uses recommended as the counter for skills', () => {
+    expect(rebalanceWeights(DEFAULT_FIT_WEIGHTS, 'skills', 60)).toEqual({
+      minimum: 40,
+      recommended: 0,
+      skills: 60,
     })
   })
 })
@@ -287,5 +311,28 @@ describe('buildFitComparison', () => {
       expect(rows[1]?.comparable).toBe(false)
       expect(rows[1]?.total).toBeNull()
     }
+  })
+
+  it('keeps excluded applicants last and marks stale rows', () => {
+    const ready = entry('ready', { full: 1 })
+    const stale = { ...entry('stale', { full: 1 }), stale: true }
+    const excluded: FitComparisonEntry = {
+      applicantId: 'excluded',
+      name: 'excluded',
+      stageName: 'Screening',
+      excludedReason: 'No analysis yet',
+    }
+
+    const rows = buildFitComparison([excluded, stale, ready], {
+      mode: 'default',
+      weights: DEFAULT_FIT_WEIGHTS,
+      selection: DEFAULT_FIT_SELECTION,
+    })
+
+    expect(rows.map((row) => row.applicantId)).toEqual(['ready', 'stale', 'excluded'])
+    expect(rows[1]?.stale).toBe(true)
+    expect(rows[2]?.summary).toBeNull()
+    expect(rows[2]?.comparable).toBe(false)
+    expect(rows[2]?.excludedReason).toBe('No analysis yet')
   })
 })

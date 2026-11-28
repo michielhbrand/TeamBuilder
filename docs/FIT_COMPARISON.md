@@ -17,6 +17,11 @@ already loaded.
   combined score.
 - **Custom weights** orders by weighted fit and has no minimum gate. It uses the board's saved
   percentages and shows the weighted total.
+- Stale analyses keep their bars but carry a **Stale** flag and a refresh button. Active
+  applicants without a complete analysis are shown last with greyed bars and a refresh button.
+- Refreshing a card or chart bar opens the consent dialog in place, then re-runs the analysis.
+- Stage columns no longer show fit ranks. They are ordered by time in stage, longest first, and
+  cards keep only the compact Minimum and Recommended counts.
 - Clicking a candidate opens the applicant drawer. Hovering a bar shows counts and the share.
 - The chart scrolls horizontally with a visible scrollbar and has an `sr-only` data table.
 
@@ -33,7 +38,8 @@ tier = minimum.none > 0 ? 1 : 0
 4. If all selected shares tie, use the shared lexicographic fit key, then name.
 
 Default rows have no combined total (`total` is `null`); the chart labels them with their
-position. The gate stays active even when the Minimum bar is deselected.
+position. The gate stays active even when the Minimum bar is deselected. Partial matches count
+as half for every share.
 
 ## Custom weights
 
@@ -56,17 +62,21 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 - It is shared by the whole workspace, saved pessimistically through the boards store, and
   updated under the existing authenticated board update policy.
 - `parseFitWeights` falls back to the defaults when a row is missing or invalid.
-- The Custom weights dialog uses three horizontal sliders. Moving one slider keeps the total at
-  100% and redistributes the other two proportionally to their values when the drag started. If
-  both are zero, the remainder is split equally.
+- The Custom weights dialog uses three horizontal sliders. Moving one slider adjusts its adjacent
+  neighbor first (Minimum → Recommended, Recommended → Skills, Skills → Recommended), then spills
+  the remainder into the third slider when the neighbor reaches zero. If every weight is zero,
+  the remainder is split equally.
+- The dialog shows when the board was last updated from `boards.updated_at`. If a focus or
+  visibility refresh changes the board while the dialog is open, it warns that saving will
+  overwrite the newer weights and offers to reload them.
 
 ## Known gaps, inconsistencies, and shortcomings
 
 ### Ranking semantics
 
-- **The chart order can differ from the stage order.** Stage columns and cards stay
-  lexicographic and minimum-first; the comparison uses either group priority or custom weights.
-  There is no side-by-side rank indicator, so a user may see a different order in two places.
+- **The chart order can differ from the stage order.** Stage columns are ordered by time in
+  stage (longest first) and show no fit rank; the comparison uses either group priority or custom
+  weights. The chart is the primary rank indicator, so the two orders can differ.
 - **Only a full minimum miss trips the Default gate.** A partial minimum does not. Within the
   no-miss tier, a candidate with several partial minimums can rank below one with fewer if
   Recommended or Skills are higher.
@@ -86,11 +96,12 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 
 ### Data freshness and scope
 
-- **Stale analyses are included without warning.** If the CV, job spec, or profile changed after
-  an analysis, the comparison still uses the stored result. The drawer shows a stale warning, but
-  the comparison band does not.
-- **Incomplete and unanalyzed applicants are excluded.** The band only reports a count; it does
-  not list who is missing or why.
+- **Stale analyses are marked but still ordered by old results.** If the profile, CV, or job spec
+  changed after an analysis, the chart keeps the stored result, marks it **Stale**, and offers a
+  refresh. The order can therefore reflect outdated evidence until the refresh completes.
+- **Incomplete and unanalyzed applicants are shown but not ranked.** Their bars are greyed out,
+  they sort last, and a refresh button opens the consent dialog. They do not contribute to the
+  comparable count.
 - **All active applicants are compared across stages.** Requirements are board-wide, but the
   stage context may differ. Closed applicants are excluded, so the comparison is not a full
   history.
@@ -102,8 +113,8 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 - **Weights are shared per board, not per user.** One recruiter's change affects everyone.
 - **There is no audit trail for weight changes.** The board `updated_at` changes, but no
   `applicant_events` entry is written.
-- **Last write wins.** A focus/visibility refresh during a save can overwrite local weights with
-  the remote value; there is no version check or conflict message.
+- **Last write wins.** The dialog warns when a board refresh changes `updated_at` while it is
+  open, but there is still no server-side version check; saving overwrites the newer weights.
 - **Malformed stored weights silently fall back to defaults.** A bad row is not surfaced as an
   error.
 - **The migration must land before the new select runs.** `BOARD_SELECT` now requests
@@ -112,9 +123,9 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
   a reset.
 - **No presets, templates, or copy-from-board.** Reset only restores 50 / 30 / 20, and only takes
   effect after Save.
-- **Auto-balancing makes exact targets fiddly.** Moving one slider redistributes the other two
-  proportionally, so setting an exact combination such as 60 / 20 / 20 may take several moves.
-  The value readouts and Reset button are the current mitigations.
+- **Auto-balancing makes exact targets fiddly.** Moving one slider adjusts one neighbor first, so
+  setting an exact combination such as 60 / 20 / 20 may still take several moves. The value
+  readouts and Reset button are the current mitigations.
 - **The dialog previews the draft while it is valid.** Auto-balancing keeps it valid, so the
   chart behind the dialog previews the custom order live. Cancel leaves the mode on Custom
   weights.
@@ -151,10 +162,9 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 
 ## Suggested hardening order
 
-1. Surface stale and excluded analyses in the comparison band, with names and a reason.
-2. Add a compact rank comparison (stage rank vs comparison rank) so the two orders are explicit.
+1. Add component tests for the panel, chart, stale/excluded refresh, weight dialog, and phone sheet.
+2. Add a compact rank comparison if the time-in-stage order still needs fit context.
 3. Decide whether partial minimums should gate the Default order, and document the decision.
-4. Add weight-change auditing and conflict handling, or move weights to a per-user preference.
-5. Add component tests for the panel, chart, slider rebalancing, and phone sheet.
-6. Add an explicit migration/rollout note for local development and staging.
-7. Revisit the color/pattern encoding and both themes with an accessibility pass.
+4. Add weight-change auditing or move weights to a per-user preference.
+5. Add an explicit migration/rollout note for local development and staging.
+6. Revisit the color/pattern encoding and both themes with an accessibility pass.

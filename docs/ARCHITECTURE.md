@@ -485,8 +485,9 @@ with at least one requirement are ranked. Ranking is lexicographic ascending by 
 penalty, minimum misses, recommended penalty, recommended misses, skills penalty, skills
 misses, then name, where a penalty is one per missed requirement plus half per partial match.
 This guarantees that any candidate with zero minimum misses ranks above every candidate with
-a minimum miss. The board always sorts each stage by this ranking; candidates without a
-complete analysis keep their existing order after the ranked ones.
+a minimum miss. The fit key still powers the applicant drawer verdict, but stage columns no
+longer sort by it; they are ordered by time in stage, longest first, so the comparison chart is
+the primary rank indicator.
 
 ### Candidate comparison
 
@@ -494,21 +495,25 @@ The board page also has a collapsible **Candidate Comparison** band
 (`FitComparisonPanel.vue`, `FitComparisonContent.vue`, `FitComparisonChart.vue`). It is a
 read-only view over the analyses the fit store already loaded with `loadBoard`; it does not
 call Supabase or the Edge Function. `src/lib/fit-compare.ts` is pure and owns the met-share
-formula `(full + 0.5 × partial) / total`, weight parsing and slider rebalancing, the Default
-group-priority order with a minimum gate, the Custom weights order without a gate, and the
-comparison ordering. The band includes every active applicant on the board, labels each with
-its stage, and excludes incomplete or unanalyzed applicants with a count.
+formula `(full + 0.5 × partial) / total`, weight parsing and adjacent-counter slider
+rebalancing, the Default group-priority order with a minimum gate, the Custom weights order
+without a gate, and the comparison ordering. The band includes every active applicant on the
+board and labels each with its stage. Stale analyses keep their bars but carry a Stale flag and
+refresh action; incomplete or unanalyzed applicants sort last with greyed bars, a reason, and a
+refresh action. Refreshing from a card or chart opens the consent dialog in place.
 
-The comparison order is separate from the stage ranking. **Default** sorts by tier (no missed
+The comparison order is the primary rank indicator. **Default** sorts by tier (no missed
 minimum before any missed minimum), then by Minimum, Recommended, and Skills met-shares, then by
 the lexicographic fit key, then name; it shows positions instead of a combined score. **Custom
 weights** sorts by weighted total descending with no minimum gate, then by the lexicographic fit
-key, then name. Weights and group selection affect only this chart; `rankForStage` and the stage
-columns stay minimum-first. Custom weights use the per-board percentages stored in
-`public.boards.fit_weights`; the dialog's sliders keep the total at 100 by rebalancing the other
-two. Weights are saved pessimistically through the boards store and the existing board update
-policy. The defaults are 50 / 30 / 20, and deselecting a group removes it from both the chart and
-the ordering while the Default gate still applies.
+key, then name. Weights and group selection affect only this chart; stage columns are ordered by
+time in stage. Custom weights use the per-board percentages stored in
+`public.boards.fit_weights`; the dialog's sliders move the adjacent counter first and spill into
+the third when it reaches zero. Weights are saved pessimistically through the boards store and
+the existing board update policy. The defaults are 50 / 30 / 20, and deselecting a group removes
+it from both the chart and the ordering while the Default gate still applies. The dialog reads
+`boards.updated_at` for its last-updated line and warns if a refresh changes the board while it
+is open.
 
 RLS is enabled on all seven tables. Table privileges are explicitly granted to
 `authenticated` and revoked from `anon`; RLS policies then grant the operations each table
@@ -558,10 +563,11 @@ sharing row types, select fragments, and domain mappers through `src/lib/api-sha
 
 `src/stores/fit.ts` holds fit analyses by applicant, loading/analyzing/error/progress state,
 and stale flags. Its `load` reads the stored row, `loadBoard` fetches every analysis for a
-board so the stage ranking is complete, and `analyze` extracts the job spec, hashes the CV and
-profile, invokes `fit-analysis`, and `markStale` / `markBoardStale` flag results after a CV or
-job-spec change. `isStaleFor` also treats schema versions below 3 as stale. `rankForStage`,
-`summaryFor`, and `isRankableFor` expose the pure ranking helpers to the board and drawer.
+board so the comparison and drawer are complete, and `analyze` extracts the job spec, hashes the
+CV and profile, invokes `fit-analysis`, and `markStale` / `markBoardStale` flag results after a
+CV or job-spec change. Profile edits are detected separately by fingerprint, and `isStaleFor`
+also treats schema versions below 3 as stale. `rankForStage`, `summaryFor`, and
+`isRankableFor` expose the pure ranking helpers to the drawer and comparison.
 
 The router guard awaits `boards.initialize()` before entering a protected route. Text-field
 edits update Pinia immediately and are debounced before the applicant row is written;

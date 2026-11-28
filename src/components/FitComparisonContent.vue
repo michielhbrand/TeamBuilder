@@ -22,6 +22,7 @@ const emit = defineEmits<{
   'update:mode': [mode: FitComparisonMode]
   'update:selection': [selection: FitComparisonSelection]
   'open-applicant': [applicantId: string]
+  'refresh-fit': [applicantId: string]
 }>()
 
 const groupLabels: Record<FitWeightKey, string> = {
@@ -30,14 +31,23 @@ const groupLabels: Record<FitWeightKey, string> = {
   skills: 'Skills',
 }
 
-const comparableCount = computed(() => props.rows.filter((row) => row.comparable).length)
+const selectedCount = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]).length)
+const staleCount = computed(() => props.rows.filter((row) => row.stale).length)
 
 const excludedText = computed(() => {
   if (!props.excludedCount) {
     return ''
   }
 
-  return `${props.excludedCount} active ${props.excludedCount === 1 ? 'applicant is' : 'applicants are'} not analyzed or incomplete and not shown.`
+  return `${props.excludedCount} active ${props.excludedCount === 1 ? 'applicant is' : 'applicants are'} not fully analyzed; ${props.excludedCount === 1 ? 'its bars are' : 'their bars are'} greyed out.`
+})
+
+const staleText = computed(() => {
+  if (!staleCount.value) {
+    return ''
+  }
+
+  return `${staleCount.value} ${staleCount.value === 1 ? 'analysis is' : 'analyses are'} stale; refresh a marked applicant to update the comparison.`
 })
 
 function toggle(key: FitWeightKey): void {
@@ -103,21 +113,20 @@ function setMode(mode: FitComparisonMode): void {
     <p class="meta fit-compare-note">
       <template v-if="mode === 'default'">
         Default order compares Minimum first, then Recommended, then Skills. Candidates with a
-        missed minimum rank after those without.
+        missed minimum rank after those without. Partial matches count as half.
       </template>
       <template v-else>
         Custom weights order this chart by weighted fit; a missed minimum does not gate the order.
+        Partial matches count as half.
       </template>
-      Stage columns stay minimum-first.
+      Stage columns are ordered by time in stage.
     </p>
 
     <p v-if="loading" class="fit-compare-empty">Loading CV analyses…</p>
     <p v-else-if="error" class="fit-compare-empty">{{ error }}</p>
-    <p v-else-if="!rows.length" class="fit-compare-empty">
-      No complete CV analyses yet. Analyze a CV to compare applicants.
-    </p>
-    <p v-else-if="!comparableCount" class="fit-compare-empty">
-      Select at least one group with requirements to compare fit.
+    <p v-else-if="!rows.length" class="fit-compare-empty">No active applicants on this board.</p>
+    <p v-else-if="!selectedCount" class="fit-compare-empty">
+      Select at least one group to compare.
     </p>
     <FitComparisonChart
       v-else
@@ -125,8 +134,10 @@ function setMode(mode: FitComparisonMode): void {
       :mode="mode"
       :selection="selection"
       @open-applicant="emit('open-applicant', $event)"
+      @refresh-fit="emit('refresh-fit', $event)"
     />
 
+    <p v-if="staleText" class="meta fit-compare-stale">{{ staleText }}</p>
     <p v-if="excludedText" class="meta fit-compare-excluded">{{ excludedText }}</p>
   </div>
 </template>

@@ -1064,7 +1064,10 @@ onBeforeUnmount(() => {
 
           <v-alert v-if="fitStale" class="orbital-alert" type="warning" density="compact">
             <div class="applicant-fit__stale">
-              <span>This profile, CV, or job spec has changed since the last analysis.</span>
+              <span
+                >Stale analysis: this profile, CV, or job spec has changed since the last
+                analysis.</span
+              >
               <v-btn
                 variant="outlined"
                 prepend-icon="mdi-refresh"

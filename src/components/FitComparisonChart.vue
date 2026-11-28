@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'open-applicant': [applicantId: string]
+  'refresh-fit': [applicantId: string]
 }>()
 
 const hover = useChartHover()
@@ -30,15 +31,32 @@ const groupLabels: Record<FitWeightKey, string> = {
 
 const visibleKeys = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]))
 
+function rowStatus(row: FitComparisonRow): string {
+  if (!row.summary) {
+    return row.excludedReason ?? 'not analyzed'
+  }
+
+  if (row.stale) {
+    return 'stale analysis'
+  }
+
+  return ''
+}
+
 const chartLabel = computed(() => {
   const mode = props.mode === 'custom' ? 'Custom weights comparison' : 'Default comparison'
   const values = props.rows
     .map((row, index) => {
+      const status = rowStatus(row)
+      const suffix = status ? `, ${status}` : ''
+
       if (props.mode === 'custom') {
-        return `${row.name} ${row.total === null ? 'not comparable' : `${Math.round(row.total)}%`}`
+        return `${row.name} ${row.summary && row.total !== null ? `${Math.round(row.total)}%` : 'not comparable'}${suffix}`
       }
 
-      return `${index + 1}. ${row.name}`
+      return row.summary
+        ? `${index + 1}. ${row.name}${suffix}`
+        : `${row.name}, ${status || 'not analyzed'}`
     })
     .join(', ')
 
@@ -50,16 +68,20 @@ function percent(value: number | null): string {
 }
 
 function barHeight(row: FitComparisonRow, key: FitWeightKey): string {
-  const share = row.shares[key]
+  const share = row.summary ? row.shares[key] : null
 
   return share === null ? '2px' : `${share * 100}%`
 }
 
-function countLabel(counts: FitRequirementCounts): string {
-  return counts.total ? `${counts.full}/${counts.total}` : '–'
+function countLabel(counts: FitRequirementCounts | undefined): string {
+  return counts?.total ? `${counts.full}/${counts.total}` : '–'
 }
 
 function tooltipText(row: FitComparisonRow, key: FitWeightKey): string {
+  if (!row.summary) {
+    return `${row.excludedReason ?? 'Not analyzed.'} Refresh to analyze this applicant.`
+  }
+
   const counts = row.summary[key]
 
   if (!counts.total) {
@@ -76,10 +98,17 @@ function tooltipText(row: FitComparisonRow, key: FitWeightKey): string {
     parts.push(`${counts.none} not shown`)
   }
 
-  return `${parts.join(' · ')} · ${percent(row.shares[key])}`
+  const stale = row.stale ? ' · Stale analysis' : ''
+
+  return `${parts.join(' · ')} · ${percent(row.shares[key])}${stale}`
 }
 
 function openLabel(row: FitComparisonRow, index: number): string {
+  if (!row.summary) {
+    return `Open ${row.name}, ${row.stageName}, ${row.excludedReason ?? 'not analyzed'}`
+  }
+
+  const status = row.stale ? ', stale analysis' : ''
   const order =
     props.mode === 'custom'
       ? row.total === null
@@ -87,14 +116,22 @@ function openLabel(row: FitComparisonRow, index: number): string {
         : `custom weights fit ${Math.round(row.total)}%`
       : `default order position ${index + 1}`
 
-  return `Open ${row.name}, ${row.stageName}, ${order}`
+  return `Open ${row.name}, ${row.stageName}, ${order}${status}`
 }
 
 function displayValue(row: FitComparisonRow, index: number): string {
+  if (!row.summary) {
+    return '–'
+  }
+
   return props.mode === 'custom' ? percent(row.total) : `#${index + 1}`
 }
 
 function fitCell(row: FitComparisonRow, index: number): string {
+  if (!row.summary) {
+    return 'Not analyzed'
+  }
+
   return props.mode === 'custom' ? percent(row.total) : `#${index + 1}`
 }
 
@@ -103,7 +140,19 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
     return 'Not selected'
   }
 
+  if (!row.summary) {
+    return '–'
+  }
+
   return percent(row.shares[key])
+}
+
+function statusCell(row: FitComparisonRow): string {
+  if (!row.summary) {
+    return row.excludedReason ?? 'Not analyzed'
+  }
+
+  return row.stale ? 'Stale' : 'Current'
 }
 </script>
 
@@ -124,7 +173,12 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
         </div>
 
         <ul class="fit-compare-clusters" :aria-label="chartLabel">
-          <li v-for="(row, index) in rows" :key="row.applicantId" class="fit-compare-cluster">
+          <li
+            v-for="(row, index) in rows"
+            :key="row.applicantId"
+            class="fit-compare-cluster"
+            :class="{ 'fit-compare-cluster--excluded': !row.summary }"
+          >
             <button
               type="button"
               class="fit-compare-cluster__button"
@@ -142,7 +196,7 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
                     class="fit-compare-bar"
                     :class="[
                       `fit-compare-bar--${key}`,
-                      { 'fit-compare-bar--empty': row.shares[key] === null },
+                      { 'fit-compare-bar--empty': !row.summary || row.shares[key] === null },
                     ]"
                     :style="{ height: barHeight(row, key) }"
                   />
@@ -155,10 +209,28 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
               <span class="fit-compare-cluster__counts">
                 <span v-for="key in visibleKeys" :key="key" class="fit-compare-count">
                   <span class="sr-only">{{ groupLabels[key] }}</span>
-                  {{ countLabel(row.summary[key]) }}
+                  {{ countLabel(row.summary?.[key]) }}
                 </span>
               </span>
             </button>
+
+            <div v-if="row.stale || !row.summary" class="fit-compare-cluster__actions">
+              <span v-if="!row.summary" class="fit-compare-cluster__flag">
+                {{ row.excludedReason ?? 'Not analyzed' }}
+              </span>
+              <span v-else class="fit-compare-cluster__flag fit-compare-cluster__flag--stale">
+                <v-icon icon="mdi-alert-circle-outline" size="14" aria-hidden="true" />
+                Stale
+              </span>
+              <v-btn
+                class="fit-compare-cluster__refresh"
+                icon="mdi-refresh"
+                variant="text"
+                size="x-small"
+                :aria-label="`Refresh analysis for ${row.name}`"
+                @click="emit('refresh-fit', row.applicantId)"
+              />
+            </div>
           </li>
         </ul>
       </div>
@@ -175,6 +247,7 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
         <tr>
           <th scope="col">Applicant</th>
           <th scope="col">Stage</th>
+          <th scope="col">Status</th>
           <th scope="col">Minimum</th>
           <th scope="col">Recommended</th>
           <th scope="col">Skills</th>
@@ -186,11 +259,12 @@ function cellValue(row: FitComparisonRow, key: FitWeightKey): string {
         <tr v-for="(row, index) in rows" :key="row.applicantId">
           <th scope="row">{{ row.name }}</th>
           <td>{{ row.stageName }}</td>
+          <td>{{ statusCell(row) }}</td>
           <td>{{ cellValue(row, 'minimum') }}</td>
           <td>{{ cellValue(row, 'recommended') }}</td>
           <td>{{ cellValue(row, 'skills') }}</td>
           <td>{{ fitCell(row, index) }}</td>
-          <td>{{ row.summary.minimum.none ? 'Yes' : 'No' }}</td>
+          <td>{{ row.summary ? (row.summary.minimum.none ? 'Yes' : 'No') : '–' }}</td>
         </tr>
       </tbody>
     </table>

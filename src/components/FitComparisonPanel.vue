@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { formatRelativeTime } from '@/lib/applicant-events'
 import FitComparisonContent from '@/components/FitComparisonContent.vue'
 import {
   DEFAULT_FIT_SELECTION,
@@ -24,6 +25,7 @@ const props = defineProps<{ board: Board }>()
 
 const emit = defineEmits<{
   'open-applicant': [applicantId: string]
+  'refresh-fit': [applicantId: string]
 }>()
 
 const boards = useBoardsStore()
@@ -37,6 +39,7 @@ const selection = ref<FitComparisonSelection>({ ...DEFAULT_FIT_SELECTION })
 const weightsOpen = ref(false)
 const draftWeights = ref<FitWeights>({ ...DEFAULT_FIT_WEIGHTS })
 const weightDragBase = ref<FitWeights | null>(null)
+const weightsBaseUpdatedAt = ref<string | null>(null)
 const savingWeights = ref(false)
 const weightsError = ref('')
 
@@ -51,21 +54,26 @@ const stageNames = computed(() => new Map(props.board.steps.map((step) => [step.
 const entries = computed<FitComparisonEntry[]>(() =>
   props.board.candidates
     .filter((candidate) => candidate.status === 'active')
-    .flatMap((candidate) => {
+    .map((candidate) => {
       const summary = fit.summaryFor(candidate.id)
+      const rankable = fit.isRankableFor(candidate.id)
+      const stale = fit.isStaleFor(candidate.id)
+      const excludedReason = !summary
+        ? 'No analysis yet'
+        : !rankable
+          ? stale
+            ? 'Stale, incomplete analysis'
+            : 'Incomplete analysis'
+          : null
 
-      if (!summary || !fit.isRankableFor(candidate.id)) {
-        return []
+      return {
+        applicantId: candidate.id,
+        name: candidate.name,
+        stageName: stageNames.value.get(candidate.stepId) ?? '',
+        summary: rankable ? summary : undefined,
+        stale,
+        excludedReason,
       }
-
-      return [
-        {
-          applicantId: candidate.id,
-          name: candidate.name,
-          stageName: stageNames.value.get(candidate.stepId) ?? '',
-          summary,
-        },
-      ]
     }),
 )
 
@@ -74,6 +82,16 @@ const draftTotal = computed(() => fitWeightsTotal(draftWeights.value))
 const draftValid = computed(() => isValidFitWeights(draftWeights.value))
 const previewWeights = computed(() =>
   weightsOpen.value && draftValid.value ? draftWeights.value : boardWeights.value,
+)
+const weightsUpdatedText = computed(() =>
+  props.board.updatedAt ? `Board last updated ${formatRelativeTime(props.board.updatedAt)}.` : '',
+)
+const weightsConflict = computed(
+  () =>
+    weightsOpen.value &&
+    weightsBaseUpdatedAt.value !== null &&
+    props.board.updatedAt !== undefined &&
+    props.board.updatedAt !== weightsBaseUpdatedAt.value,
 )
 
 const rows = computed(() =>
@@ -87,9 +105,10 @@ const rows = computed(() =>
 const activeCount = computed(
   () => props.board.candidates.filter((candidate) => candidate.status === 'active').length,
 )
-const analysedCount = computed(() => entries.value.length)
+const analysedCount = computed(() => entries.value.filter((entry) => entry.summary).length)
 const excludedCount = computed(() => Math.max(0, activeCount.value - analysedCount.value))
 const missingMinimum = computed(() => rows.value.filter((row) => row.tier === 1).length)
+const staleCount = computed(() => entries.value.filter((entry) => entry.stale).length)
 const loading = computed(() => fit.isBoardLoading(props.board.id))
 const error = computed(() => fit.boardErrorFor(props.board.id))
 
@@ -108,8 +127,12 @@ const summaryText = computed(() => {
     )
   }
 
+  if (staleCount.value) {
+    parts.push(`${staleCount.value} stale`)
+  }
+
   if (excludedCount.value) {
-    parts.push(`${excludedCount.value} not analyzed`)
+    parts.push(`${excludedCount.value} excluded`)
   }
 
   if (analysedCount.value) {
@@ -126,6 +149,7 @@ watch(
     phoneOpen.value = false
     weightsOpen.value = false
     weightDragBase.value = null
+    weightsBaseUpdatedAt.value = null
     mode.value = 'default'
     selection.value = { ...DEFAULT_FIT_SELECTION }
   },
@@ -143,6 +167,7 @@ function toggleExpanded(): void {
 function openWeights(): void {
   draftWeights.value = { ...boardWeights.value }
   weightDragBase.value = null
+  weightsBaseUpdatedAt.value = props.board.updatedAt ?? null
   weightsError.value = ''
   weightsOpen.value = true
   mode.value = 'custom'
@@ -151,6 +176,13 @@ function openWeights(): void {
 function resetWeights(): void {
   draftWeights.value = { ...DEFAULT_FIT_WEIGHTS }
   weightDragBase.value = null
+  weightsError.value = ''
+}
+
+function reloadWeights(): void {
+  draftWeights.value = { ...boardWeights.value }
+  weightDragBase.value = null
+  weightsBaseUpdatedAt.value = props.board.updatedAt ?? null
   weightsError.value = ''
 }
 
@@ -187,6 +219,7 @@ async function saveWeights(): Promise<void> {
 
   if (saved) {
     weightsOpen.value = false
+    weightsBaseUpdatedAt.value = null
     return
   }
 
@@ -235,6 +268,7 @@ function openApplicant(applicantId: string): void {
         @update:mode="mode = $event"
         @update:selection="selection = $event"
         @open-applicant="openApplicant"
+        @refresh-fit="emit('refresh-fit', $event)"
       />
     </div>
 
@@ -263,6 +297,7 @@ function openApplicant(applicantId: string): void {
             @update:mode="mode = $event"
             @update:selection="selection = $event"
             @open-applicant="openApplicant"
+            @refresh-fit="emit('refresh-fit', $event)"
           />
         </v-card-text>
       </v-card>
@@ -274,8 +309,27 @@ function openApplicant(applicantId: string): void {
         <v-card-text>
           <p class="meta fit-compare-weights__intro">
             Custom weights order the comparison by weighted fit. The default order compares Minimum,
-            then Recommended, then Skills. Stage columns stay minimum-first.
+            then Recommended, then Skills. Stage columns are ordered by time in stage.
           </p>
+          <p v-if="weightsUpdatedText" class="meta fit-compare-weights__updated">
+            {{ weightsUpdatedText }}
+          </p>
+
+          <v-alert
+            v-if="weightsConflict"
+            class="orbital-alert fit-compare-weights__conflict"
+            type="warning"
+            density="compact"
+            variant="tonal"
+          >
+            <div class="fit-compare-weights__conflict-body">
+              <span>
+                This board changed since you opened the dialog. Saving will overwrite the newer
+                weights.
+              </span>
+              <v-btn size="small" variant="text" @click="reloadWeights">Reload weights</v-btn>
+            </div>
+          </v-alert>
 
           <div class="fit-compare-weights__fields">
             <div v-for="key in FIT_WEIGHT_KEYS" :key="key" class="fit-compare-weights__field">
@@ -306,7 +360,10 @@ function openApplicant(applicantId: string): void {
             Total {{ draftTotal }}%
             <template v-if="!draftValid"> · weights must add up to 100%</template>
           </p>
-          <p class="meta fit-compare-weights__hint">Moving one slider rebalances the other two.</p>
+          <p class="meta fit-compare-weights__hint">
+            Moving one slider adjusts its neighbor first, then the third if the neighbor reaches
+            zero.
+          </p>
 
           <p v-if="weightsError" class="fit-compare-weights__error">{{ weightsError }}</p>
         </v-card-text>

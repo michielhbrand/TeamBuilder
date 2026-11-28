@@ -592,10 +592,10 @@ class. Keep the rules attached to the field.
   board-level Candidate Comparison is the only place a weighted fit value is allowed.
 - Similarities use the signal marker and gaps use the danger marker. Color is never the only
   cue because the section labels carry the meaning.
-- On the board, each stage is always sorted by the shared CV-fit ranking; there is no toggle.
-  Ranked cards show a compact mono badge such as
-  `#2 · Min 4/5 · Rec 2/3`; a danger icon appears when a minimum requirement is not met.
-  Never hide the applicant's stage or move candidates between stages for ranking.
+- On the board, each stage is ordered by time in stage, longest first, with no fit rank. Cards
+  keep only the compact `Min 4/5 · Rec 2/3` counts; a danger icon appears when a minimum
+  requirement is not met. The Candidate Comparison chart is the primary rank indicator. Never
+  hide the applicant's stage or move candidates between stages for ranking.
 - Re-analysis always opens `FitConsentDialog` first. The dialog must explain what is sent
   (including education, work experience, and skills), what is removed, that Kilo may log or
   train on free-tier requests, and that results are shared with the workspace. Use a
@@ -609,9 +609,9 @@ class. Keep the rules attached to the field.
   It is collapsed by default with a one-line summary and a **Weights** button. Expanding shows
   the chart inline on desktop and in a full-screen sheet at `720px` and below.
 - It includes every active applicant on the board, labeled with their stage, in one flat
-  left-to-right order. Closed applicants are excluded. Only complete analyses with at least one
-  requirement are shown; a muted note counts active applicants that are unanalyzed or
-  incomplete.
+  left-to-right order. Closed applicants are excluded. Stale analyses keep their bars with a
+  **Stale** flag and refresh action. Applicants without a complete analysis sort last with
+  greyed bars, a reason, and a refresh action; a muted note explains the greyed rows.
 - Each candidate has three bars: **Minimum**, **Recommended**, and **Skills**. A bar is a
   met-share of `(full + 0.5 × partial) / total`, drawn on a shared 0–100% axis. Group toggle
   chips hide a group's bars and remove it from the ordering.
@@ -623,19 +623,23 @@ class. Keep the rules attached to the field.
   shares sort descending in Minimum / Recommended / Skills order, then the shared lexicographic
   key, then name. The gate applies even when the Minimum bar is deselected. In Custom weights,
   the weighted total sorts descending with no gate. The chart note must say that stage columns
-  stay minimum-first; weights never reorder cards or stages.
-- The Custom weights dialog uses three horizontal percent sliders that keep the total at 100 by
-  rebalancing the other two, with **Reset**, **Cancel**, and **Save weights**. The draft
-  previews the chart while the dialog is open; saving is pessimistic and shows Saving / error
-  states. Weights are shared per board and persisted on `public.boards.fit_weights`.
+  are ordered by time in stage and that partial matches count as half; weights never reorder
+  cards or stages.
+- The Custom weights dialog uses three horizontal percent sliders that move the adjacent counter
+  first (Minimum → Recommended, Recommended → Skills, Skills → Recommended) and spill the
+  remainder into the third when the counter reaches zero, with **Reset**, **Cancel**, and **Save
+  weights**. It shows the board's `updated_at` and warns if the board changes while it is open.
+  The draft previews the chart while the dialog is open; saving is pessimistic and shows Saving /
+  error states. Weights are shared per board and persisted on `public.boards.fit_weights`.
 - Bar fills are **Minimum = ink**, **Recommended = accent**, **Skills = `--orbital-line-input`**.
   Never use signal or danger for a group; a missed minimum is a tier and a text/`aria` fact,
   not a color. Keep the legend, per-bar `full/total` counts, and the candidate's total visible.
-- Each candidate cluster is a button that opens the applicant drawer. Hovering a bar shows the
-  exact counts and met-share. The chart scrolls horizontally with a visible token-colored
-  scrollbar, never an edge fade, and includes an `sr-only` data table.
-- Empty states: no complete analyses, no selected group with requirements, and loading. Do not
-  invent a verdict or a confidence label.
+- Each candidate cluster's main button opens the applicant drawer. Stale and excluded clusters
+  also show a separate refresh button; never nest it inside the main button. Hovering a bar
+  shows the exact counts and met-share. The chart scrolls horizontally with a visible
+  token-colored scrollbar, never an edge fade, and includes an `sr-only` data table.
+- Empty states: no active applicants, no selected group, and loading. Greyed excluded rows still
+  render with a refresh action. Do not invent a verdict or a confidence label.
 
 ### Brand, avatar, and status
 

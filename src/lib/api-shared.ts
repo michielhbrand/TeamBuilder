@@ -29,6 +29,7 @@ export interface BoardRow {
   open_positions: number
   deadline: string
   created_at: string
+  updated_at?: string
   job_spec_path: string | null
   job_spec_name: string | null
   fit_weights?: unknown
@@ -172,6 +173,7 @@ export const BOARD_SELECT = `
   open_positions,
   deadline,
   created_at,
+  updated_at,
   job_spec_path,
   job_spec_name,
   fit_weights,
@@ -376,6 +378,7 @@ export function mapBoard(row: BoardRow): Board {
     openPositions: row.open_positions,
     deadline: row.deadline,
     openedAt: row.created_at,
+    updatedAt: row.updated_at,
     steps,
     candidates,
     jobSpecPath: row.job_spec_path,
