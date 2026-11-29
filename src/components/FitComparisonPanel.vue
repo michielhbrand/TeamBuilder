@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { formatRelativeTime } from '@/lib/applicant-events'
 import FitComparisonContent from '@/components/FitComparisonContent.vue'
+import OverviewPanel from '@/components/OverviewPanel.vue'
 import {
   DEFAULT_FIT_SELECTION,
   DEFAULT_FIT_WEIGHTS,
@@ -233,31 +234,29 @@ function openApplicant(applicantId: string): void {
 </script>
 
 <template>
-  <section class="fit-compare-band" aria-labelledby="fit-compare-title">
-    <div class="fit-compare-band__head">
-      <div>
-        <h2 id="fit-compare-title" class="fit-compare-band__title">Candidate Comparison</h2>
-        <p class="meta fit-compare-band__summary">{{ summaryText }}</p>
-      </div>
+  <OverviewPanel
+    class="fit-compare-band"
+    :class="{ 'fit-compare-band--collapsed': !expanded || isPhone }"
+    title="Candidate Comparison"
+    :subtitle="summaryText"
+  >
+    <template #actions>
+      <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
+        Weights
+      </v-btn>
+      <v-btn
+        variant="text"
+        size="small"
+        :append-icon="expanded || phoneOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+        :aria-expanded="isPhone ? phoneOpen : expanded"
+        aria-controls="fit-compare-body"
+        @click="toggleExpanded"
+      >
+        {{ expanded || phoneOpen ? 'Hide' : 'Show' }}
+      </v-btn>
+    </template>
 
-      <div class="fit-compare-band__actions">
-        <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
-          Weights
-        </v-btn>
-        <v-btn
-          variant="text"
-          size="small"
-          :append-icon="expanded || phoneOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-          :aria-expanded="isPhone ? phoneOpen : expanded"
-          aria-controls="fit-compare-body"
-          @click="toggleExpanded"
-        >
-          {{ expanded || phoneOpen ? 'Hide' : 'Show' }}
-        </v-btn>
-      </div>
-    </div>
-
-    <div v-if="expanded && !isPhone" id="fit-compare-body" class="fit-compare-band__body">
+    <div v-if="expanded && !isPhone" id="fit-compare-body">
       <FitComparisonContent
         :rows="rows"
         :mode="mode"
@@ -271,116 +270,115 @@ function openApplicant(applicantId: string): void {
         @refresh-fit="emit('refresh-fit', $event)"
       />
     </div>
+  </OverviewPanel>
 
-    <v-dialog v-model="phoneOpen" fullscreen transition="dialog-bottom-transition">
-      <v-card class="fit-compare-phone">
-        <v-toolbar density="compact">
-          <v-toolbar-title>Candidate Comparison</v-toolbar-title>
-          <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
-            Weights
-          </v-btn>
-          <v-btn
-            icon="mdi-close"
-            variant="text"
-            aria-label="Close comparison"
-            @click="phoneOpen = false"
-          />
-        </v-toolbar>
-        <v-card-text id="fit-compare-body" class="fit-compare-phone__body">
-          <FitComparisonContent
-            :rows="rows"
-            :mode="mode"
-            :selection="selection"
-            :excluded-count="excludedCount"
-            :loading="loading"
-            :error="error"
-            @update:mode="mode = $event"
-            @update:selection="selection = $event"
-            @open-applicant="openApplicant"
-            @refresh-fit="emit('refresh-fit', $event)"
-          />
-        </v-card-text>
-      </v-card>
-    </v-dialog>
+  <v-dialog v-model="phoneOpen" fullscreen transition="dialog-bottom-transition">
+    <v-card class="fit-compare-phone">
+      <v-toolbar density="compact">
+        <v-toolbar-title>Candidate Comparison</v-toolbar-title>
+        <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
+          Weights
+        </v-btn>
+        <v-btn
+          icon="mdi-close"
+          variant="text"
+          aria-label="Close comparison"
+          @click="phoneOpen = false"
+        />
+      </v-toolbar>
+      <v-card-text id="fit-compare-body" class="fit-compare-phone__body">
+        <FitComparisonContent
+          :rows="rows"
+          :mode="mode"
+          :selection="selection"
+          :excluded-count="excludedCount"
+          :loading="loading"
+          :error="error"
+          @update:mode="mode = $event"
+          @update:selection="selection = $event"
+          @open-applicant="openApplicant"
+          @refresh-fit="emit('refresh-fit', $event)"
+        />
+      </v-card-text>
+    </v-card>
+  </v-dialog>
 
-    <v-dialog v-model="weightsOpen" max-width="460">
-      <v-card class="fit-compare-weights">
-        <v-card-title>Custom weights</v-card-title>
-        <v-card-text>
-          <p class="meta fit-compare-weights__intro">
-            Custom weights order the comparison by weighted fit. The default order compares Minimum,
-            then Recommended, then Skills. Stage columns are ordered by time in stage.
-          </p>
-          <p v-if="weightsUpdatedText" class="meta fit-compare-weights__updated">
-            {{ weightsUpdatedText }}
-          </p>
+  <v-dialog v-model="weightsOpen" max-width="460">
+    <v-card class="fit-compare-weights">
+      <v-card-title>Custom weights</v-card-title>
+      <v-card-text>
+        <p class="meta fit-compare-weights__intro">
+          Custom weights order the comparison by weighted fit. The default order compares Minimum,
+          then Recommended, then Skills. Stage columns are ordered by time in stage.
+        </p>
+        <p v-if="weightsUpdatedText" class="meta fit-compare-weights__updated">
+          {{ weightsUpdatedText }}
+        </p>
 
-          <v-alert
-            v-if="weightsConflict"
-            class="orbital-alert fit-compare-weights__conflict"
-            type="warning"
-            density="compact"
-            variant="tonal"
-          >
-            <div class="fit-compare-weights__conflict-body">
-              <span>
-                This board changed since you opened the dialog. Saving will overwrite the newer
-                weights.
-              </span>
-              <v-btn size="small" variant="text" @click="reloadWeights">Reload weights</v-btn>
-            </div>
-          </v-alert>
-
-          <div class="fit-compare-weights__fields">
-            <div v-for="key in FIT_WEIGHT_KEYS" :key="key" class="fit-compare-weights__field">
-              <div class="fit-compare-weights__field-head">
-                <span class="fit-compare-weights__label">{{ groupLabels[key] }}</span>
-                <span class="fit-compare-weights__value">{{ draftWeights[key] }}%</span>
-              </div>
-              <v-slider
-                :model-value="draftWeights[key]"
-                :min="0"
-                :max="100"
-                :step="1"
-                color="primary"
-                density="compact"
-                hide-details
-                :aria-label="`${groupLabels[key]} weight`"
-                @start="beginWeightDrag"
-                @end="endWeightDrag"
-                @update:model-value="setWeight(key, $event)"
-              />
-            </div>
+        <v-alert
+          v-if="weightsConflict"
+          class="orbital-alert fit-compare-weights__conflict"
+          type="warning"
+          density="compact"
+          variant="tonal"
+        >
+          <div class="fit-compare-weights__conflict-body">
+            <span>
+              This board changed since you opened the dialog. Saving will overwrite the newer
+              weights.
+            </span>
+            <v-btn size="small" variant="text" @click="reloadWeights">Reload weights</v-btn>
           </div>
+        </v-alert>
 
-          <p
-            class="fit-compare-weights__sum"
-            :class="{ 'fit-compare-weights__sum--error': !draftValid }"
-          >
-            Total {{ draftTotal }}%
-            <template v-if="!draftValid"> · weights must add up to 100%</template>
-          </p>
-          <p class="meta fit-compare-weights__hint">
-            Moving one slider adjusts its neighbor first, then the third if the neighbor reaches
-            zero.
-          </p>
+        <div class="fit-compare-weights__fields">
+          <div v-for="key in FIT_WEIGHT_KEYS" :key="key" class="fit-compare-weights__field">
+            <div class="fit-compare-weights__field-head">
+              <span class="fit-compare-weights__label">{{ groupLabels[key] }}</span>
+              <span class="fit-compare-weights__value">{{ draftWeights[key] }}%</span>
+            </div>
+            <v-slider
+              :model-value="draftWeights[key]"
+              :min="0"
+              :max="100"
+              :step="1"
+              color="primary"
+              density="compact"
+              hide-details
+              :aria-label="`${groupLabels[key]} weight`"
+              @start="beginWeightDrag"
+              @end="endWeightDrag"
+              @update:model-value="setWeight(key, $event)"
+            />
+          </div>
+        </div>
 
-          <p v-if="weightsError" class="fit-compare-weights__error">{{ weightsError }}</p>
-        </v-card-text>
-        <v-card-actions>
-          <v-btn variant="text" @click="resetWeights">Reset</v-btn>
-          <v-spacer />
-          <v-btn variant="text" @click="weightsOpen = false">Cancel</v-btn>
-          <v-btn
-            color="primary"
-            :disabled="!draftValid || savingWeights"
-            :loading="savingWeights"
-            @click="saveWeights"
-          >
-            Save weights
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-  </section>
+        <p
+          class="fit-compare-weights__sum"
+          :class="{ 'fit-compare-weights__sum--error': !draftValid }"
+        >
+          Total {{ draftTotal }}%
+          <template v-if="!draftValid"> · weights must add up to 100%</template>
+        </p>
+        <p class="meta fit-compare-weights__hint">
+          Moving one slider adjusts its neighbor first, then the third if the neighbor reaches zero.
+        </p>
+
+        <p v-if="weightsError" class="fit-compare-weights__error">{{ weightsError }}</p>
+      </v-card-text>
+      <v-card-actions>
+        <v-btn variant="text" @click="resetWeights">Reset</v-btn>
+        <v-spacer />
+        <v-btn variant="text" @click="weightsOpen = false">Cancel</v-btn>
+        <v-btn
+          color="primary"
+          :disabled="!draftValid || savingWeights"
+          :loading="savingWeights"
+          @click="saveWeights"
+        >
+          Save weights
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>

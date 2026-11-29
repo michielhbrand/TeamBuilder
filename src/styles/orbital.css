@@ -5168,44 +5168,14 @@ body > .v-navigation-drawer__scrim {
 
 .fit-compare-band {
   margin-bottom: 16px;
-  border: 1px solid var(--orbital-line);
-  border-radius: var(--orbital-radius);
-  padding: 12px 14px;
-  background: var(--orbital-surface);
 }
 
-.fit-compare-band__head {
-  display: flex;
+.fit-compare-band .ov-panel__head {
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 16px;
 }
 
-.fit-compare-band__title {
-  margin: 0;
-  color: var(--orbital-ink);
-  font-family: var(--orbital-font-display);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.fit-compare-band__summary {
-  margin: 2px 0 0;
-}
-
-.fit-compare-band__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-}
-
-.fit-compare-band__body {
-  margin-top: 12px;
-  border-top: 1px solid var(--orbital-line);
-  padding-top: 12px;
+.fit-compare-band--collapsed .ov-panel__body {
+  display: none;
 }
 
 .fit-compare-controls {
@@ -5291,7 +5261,7 @@ body > .v-navigation-drawer__scrim {
   justify-content: space-between;
   padding-top: 0;
   color: var(--orbital-muted);
-  font-family: var(--orbital-font-mono);
+  font-family: var(--orbital-font-body);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -5416,7 +5386,7 @@ body > .v-navigation-drawer__scrim {
   display: block;
   width: 18px;
   min-height: 2px;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--orbital-radius-xs) var(--orbital-radius-xs) 0 0;
 }
 
 .fit-compare-bar--minimum {
@@ -5591,10 +5561,6 @@ body > .v-navigation-drawer__scrim {
 }
 
 @media (max-width: 720px) {
-  .fit-compare-band__head {
-    align-items: center;
-  }
-
   .fit-compare-chart {
     gap: 6px;
   }
