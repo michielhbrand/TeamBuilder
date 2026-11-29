@@ -607,25 +607,28 @@ class. Keep the rules attached to the field.
 
 - The board page has an **Applicant comparison** band (sentence case; the feature is called
   Candidate Comparison in code and docs, but the UI says Applicant) between `PageHeader` and the
-  stage tabs. It is an `OverviewPanel` collapsed by default with a one-line summary, a
-  **Weights** text button, and a **Show** / **Hide** text button; both match the closed-row
-  toggle height (36px, 40px at `1024px` and below or on touch). Expanding shows the chart inline
-  on desktop and in a full-screen `.orbital-dialog` sheet at `720px` and below (eyebrow with the
-  board name, panel title, summary, close button; no Vuetify toolbar).
+  stage tabs. It is an `OverviewPanel` collapsed by default with a **Show** / **Hide** text
+  button in the title bar, matching the closed-row toggle height (36px, 40px at `1024px` and
+  below or on touch). The title bar has no summary line. Expanding shows the chart inline on
+  desktop and in a full-screen `.orbital-dialog` sheet at `720px` and below (eyebrow with the
+  board name, panel title, close button; no Vuetify toolbar).
 - It includes every active applicant on the board, labeled with their stage, in one flat
-  left-to-right order. Closed applicants are excluded. Stale analyses keep their bars with a
-  **Stale** flag and refresh action. Applicants without a complete analysis sort last with
-  greyed bars, a reason, and a refresh action; a muted note explains the greyed rows.
+  left-to-right order. Closed applicants are excluded. Stale analyses keep their bars and show
+  a **Stale** status. Applicants without a complete analysis sort last with greyed bars and a
+  reason.
 - Each candidate has three bars: **Minimum**, **Recommended**, and **Skills**. A bar is a
   met-share of `(full + 0.5 × partial) / total`, drawn on a shared 0–100% axis. Group toggle
   chips (`.ov-chip`, multi-select, labelled **Show**) hide a group's bars and remove it from the
-  ordering. The ordering is a single-select outlined `v-btn-toggle` labelled **Order**
-  (**Default** / **Custom weights**), the same control as the Account Appearance toggle, so it
-  never looks like the multi-select chips.
+  ordering; each chip carries the group's bar swatch, so no separate legend is needed. The
+  ordering is a single-select outlined `v-btn-toggle` labelled **Order**
+  (**Default** / **Custom weights**) with an 8px gap between the two buttons, the same control
+  as the Account Appearance toggle, so it never looks like the multi-select chips. The
+  **Weights** text button sits beside the order toggle in the controls row, not in the title
+  bar.
 - **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares. It
   shows a position (`#1`, `#2`) instead of a combined score. **Custom weights** uses the
   board's saved percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted
-  total. The header states which mode is active.
+  total. The selected order toggle and chart note state which mode is active.
 - In Default, candidates with no missed minimum always come first; within each tier the group
   shares sort descending in Minimum / Recommended / Skills order, then the shared lexicographic
   key, then name. The gate applies even when the Minimum bar is deselected. In Custom weights,
@@ -643,18 +646,18 @@ class. Keep the rules attached to the field.
   `public.boards.fit_weights`.
 - Bar fills are **Minimum = ink**, **Recommended = accent**, **Skills = `--orbital-line-input`**.
   Never use signal or danger for a group; a missed minimum is a tier and a text/`aria` fact,
-  not a color. Keep the legend (the shared `.ov-legend`, listing only the visible groups), per-bar
-  `full/total` counts, and the applicant's position or total visible.
+  not a color. The Show chips carry the same swatches; do not add a separate legend. Keep per-bar
+  `full/total` counts and the applicant's position or total visible.
 - The 0 / 50 / 100% axis ticks are centered on their gridlines, and the bars share the gridlines'
   baseline (the `--fit-compare-plot` and `--fit-compare-inset` variables); the baseline uses
-  `line-input`. The position or total is mono at 500. The Stale flag matches the card's (warn mono,
-  alert icon); an exclusion reason is sentence-case `.meta` text that wraps to two lines and is
-  never truncated to an uppercase label. Footnotes (stale and not fully analyzed) are muted
-  `.meta`, never warn-colored.
-- Each candidate cluster's main button opens the applicant drawer. Stale and excluded clusters
-  also show a separate refresh button; never nest it inside the main button. Hovering a bar
-  shows the exact counts and met-share. The chart scrolls horizontally with a visible
-  token-colored scrollbar, never an edge fade, and includes an `sr-only` data table.
+  `line-input`. The position or total is mono at 500. The Stale status matches the card's (warn
+  mono, alert icon); an exclusion reason is sentence-case `.meta` text that wraps and is never
+  truncated to an uppercase label. Do not add footnotes under the chart for stale or excluded
+  rows.
+- Each candidate cluster's main button opens the applicant drawer. The Stale status and the
+  exclusion reason are the refresh actions; there is no separate refresh button beside them.
+  Hovering a bar shows the exact counts and met-share. The chart scrolls horizontally with a
+  visible token-colored scrollbar, never an edge fade, and includes an `sr-only` data table.
 - Empty states: no active applicants, no selected group, and loading. Greyed excluded rows still
   render with a refresh action. Do not invent a verdict or a confidence label.
 

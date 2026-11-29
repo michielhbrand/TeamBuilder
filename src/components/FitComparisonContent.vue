@@ -13,7 +13,6 @@ const props = defineProps<{
   rows: FitComparisonRow[]
   mode: FitComparisonMode
   selection: FitComparisonSelection
-  excludedCount: number
   loading: boolean
   error: string | null
 }>()
@@ -23,6 +22,7 @@ const emit = defineEmits<{
   'update:selection': [selection: FitComparisonSelection]
   'open-applicant': [applicantId: string]
   'refresh-fit': [applicantId: string]
+  'open-weights': []
 }>()
 
 const groupLabels: Record<FitWeightKey, string> = {
@@ -31,29 +31,7 @@ const groupLabels: Record<FitWeightKey, string> = {
   skills: 'Skills',
 }
 
-const visibleKeys = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]))
-const selectedCount = computed(() => visibleKeys.value.length)
-const staleCount = computed(() => props.rows.filter((row) => row.stale).length)
-
-const excludedText = computed(() => {
-  if (!props.excludedCount) {
-    return ''
-  }
-
-  return props.excludedCount === 1
-    ? '1 active applicant is not fully analyzed and is shown last in gray.'
-    : `${props.excludedCount} active applicants are not fully analyzed and are shown last in gray.`
-})
-
-const staleText = computed(() => {
-  if (!staleCount.value) {
-    return ''
-  }
-
-  return staleCount.value === 1
-    ? '1 analysis is stale. Refresh it to update the comparison.'
-    : `${staleCount.value} analyses are stale. Refresh them to update the comparison.`
-})
+const selectedCount = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]).length)
 
 function toggle(key: FitWeightKey): void {
   emit('update:selection', { ...props.selection, [key]: !props.selection[key] })
@@ -75,11 +53,12 @@ function setMode(mode: unknown): void {
           <button
             v-for="key in FIT_WEIGHT_KEYS"
             :key="key"
-            class="ov-chip"
+            class="ov-chip fit-compare-chip"
             type="button"
             :aria-pressed="selection[key]"
             @click="toggle(key)"
           >
+            <i class="ov-legend__swatch" :class="`fit-compare-swatch--${key}`" aria-hidden="true" />
             {{ groupLabels[key] }}
           </button>
         </div>
@@ -87,27 +66,29 @@ function setMode(mode: unknown): void {
 
       <div class="fit-compare-control">
         <span id="fit-compare-order-label" class="meta">Order</span>
-        <v-btn-toggle
-          :model-value="mode"
-          aria-labelledby="fit-compare-order-label"
-          color="primary"
-          density="compact"
-          divided
-          mandatory
-          variant="outlined"
-          @update:model-value="setMode"
-        >
-          <v-btn value="default">Default</v-btn>
-          <v-btn value="custom">Custom weights</v-btn>
-        </v-btn-toggle>
+        <div class="fit-compare-order">
+          <v-btn-toggle
+            :model-value="mode"
+            aria-labelledby="fit-compare-order-label"
+            color="primary"
+            density="compact"
+            mandatory
+            variant="outlined"
+            @update:model-value="setMode"
+          >
+            <v-btn value="default">Default</v-btn>
+            <v-btn value="custom">Custom weights</v-btn>
+          </v-btn-toggle>
+          <v-btn
+            variant="text"
+            density="compact"
+            prepend-icon="mdi-tune-variant"
+            @click="emit('open-weights')"
+          >
+            Weights
+          </v-btn>
+        </div>
       </div>
-    </div>
-
-    <div class="ov-legend fit-compare-legend" aria-label="Legend">
-      <span v-for="key in visibleKeys" :key="key" class="ov-legend__item">
-        <i class="ov-legend__swatch" :class="`fit-compare-swatch--${key}`" aria-hidden="true" />
-        {{ groupLabels[key] }}
-      </span>
     </div>
 
     <p class="meta fit-compare-note">
@@ -136,8 +117,5 @@ function setMode(mode: unknown): void {
       @open-applicant="emit('open-applicant', $event)"
       @refresh-fit="emit('refresh-fit', $event)"
     />
-
-    <p v-if="staleText" class="meta fit-compare-footnote">{{ staleText }}</p>
-    <p v-if="excludedText" class="meta fit-compare-footnote">{{ excludedText }}</p>
   </div>
 </template>

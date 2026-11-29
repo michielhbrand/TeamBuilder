@@ -12,15 +12,18 @@ already loaded.
 
 - Three bars per applicant: **Minimum**, **Recommended**, **Skills**.
 - A bar is a met-share: `(full + 0.5 × partial) / total`, on a shared 0–100% axis.
-- Group chips hide a group and remove it from the ordering.
+- Group chips hide a group and remove it from the ordering; each chip carries its bar color, so
+  there is no separate legend.
 - **Default** keeps a minimum gate, then orders by Minimum share, then Recommended share, then
   Skills share. It uses the bar values directly and shows a position (`#1`, `#2`) instead of a
   combined score.
 - **Custom weights** orders by weighted fit and has no minimum gate. It uses the board's saved
-  percentages and shows the weighted total.
-- Stale analyses keep their bars but carry a **Stale** flag and a refresh button. Active
-  applicants without a complete analysis are shown last with greyed bars and a refresh button.
-- Refreshing a card or chart bar opens the consent dialog in place, then re-runs the analysis.
+  percentages and shows the weighted total. The **Weights** button sits in the controls row
+  beside the Default / Custom weights toggle, not in the title bar.
+- Stale analyses keep their bars and show a **Stale** status. Active applicants without a
+  complete analysis are shown last with greyed bars and a reason. The Stale status and the
+  exclusion reason are the refresh actions; there is no separate refresh button beside them.
+- Refreshing a card or chart status opens the consent dialog in place, then re-runs the analysis.
 - Stage columns no longer show fit ranks. They are ordered by time in stage, longest first, and
   cards keep only the compact Minimum and Recommended counts.
 - Clicking a candidate opens the applicant drawer. Hovering a bar shows counts and the share.
@@ -98,11 +101,12 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 ### Data freshness and scope
 
 - **Stale analyses are marked but still ordered by old results.** If the profile, CV, or job spec
-  changed after an analysis, the chart keeps the stored result, marks it **Stale**, and offers a
-  refresh. The order can therefore reflect outdated evidence until the refresh completes.
+  changed after an analysis, the chart keeps the stored result, marks it **Stale**, and its
+  Stale status refreshes it. The order can therefore reflect outdated evidence until the refresh
+  completes.
 - **Incomplete and unanalyzed applicants are shown but not ranked.** Their bars are greyed out,
-  they sort last, and a refresh button opens the consent dialog. They do not contribute to the
-  comparable count.
+  they sort last, and their exclusion reason refreshes them through the consent dialog. They do
+  not contribute to the comparable count.
 - **All active applicants are compared across stages.** Requirements are board-wide, but the
   stage context may differ. Closed applicants are excluded, so the comparison is not a full
   history.
@@ -140,8 +144,8 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
 - **Per-bar labels show `full/total`, not partial counts.** Partial detail is only in the
   tooltip and the hidden table.
 - **Colors are group-coded, not status-coded.** Minimum uses ink, Recommended accent, and Skills
-  `line-input`. The legend and counts carry the meaning, but there is no pattern or shape cue for
-  colorblind users, and both themes need visual review.
+  `line-input`. The Show chips and counts carry the meaning, but there is no pattern or shape cue
+  for colorblind users, and both themes need visual review.
 - **Zero-requirement selected groups draw a 2px placeholder.** It can read like a zero score
   rather than "this group has no requirements".
 - **Tooltips are pointer-only.** Keyboard users rely on the cluster label and the hidden table;

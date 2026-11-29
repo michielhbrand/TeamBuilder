@@ -103,6 +103,12 @@ function tooltipText(row: FitComparisonRow, key: FitWeightKey): string {
   return `${parts.join(' · ')} · ${percent(row.shares[key])}${stale}`
 }
 
+function refreshLabel(row: FitComparisonRow): string {
+  const status = row.stale ? 'Stale analysis' : (row.excludedReason ?? 'Not analyzed')
+
+  return `${status}, refresh analysis for ${row.name}`
+}
+
 function openLabel(row: FitComparisonRow, index: number): string {
   if (!row.summary) {
     return `Open ${row.name}, ${row.stageName}, ${row.excludedReason ?? 'not analyzed'}`
@@ -215,21 +221,22 @@ function statusCell(row: FitComparisonRow): string {
             </button>
 
             <div v-if="row.stale || !row.summary" class="fit-compare-cluster__actions">
-              <span v-if="!row.summary" class="fit-compare-cluster__reason">
-                {{ row.excludedReason ?? 'Not analyzed' }}
-              </span>
-              <span v-else class="fit-compare-cluster__flag fit-compare-cluster__flag--stale">
-                <v-icon icon="mdi-alert-circle-outline" size="14" aria-hidden="true" />
-                Stale
-              </span>
-              <v-btn
-                class="fit-compare-cluster__refresh"
-                icon="mdi-refresh"
-                variant="text"
-                size="x-small"
-                :aria-label="`Refresh analysis for ${row.name}`"
+              <button
+                type="button"
+                class="fit-compare-cluster__status"
+                :class="{ 'fit-compare-cluster__status--stale': row.stale }"
+                :aria-label="refreshLabel(row)"
+                :title="refreshLabel(row)"
                 @click="emit('refresh-fit', row.applicantId)"
-              />
+              >
+                <template v-if="!row.summary">
+                  {{ row.excludedReason ?? 'Not analyzed' }}
+                </template>
+                <template v-else>
+                  <v-icon icon="mdi-alert-circle-outline" size="14" aria-hidden="true" />
+                  Stale
+                </template>
+              </button>
             </div>
           </li>
         </ul>

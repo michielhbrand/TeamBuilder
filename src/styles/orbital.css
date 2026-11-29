@@ -5201,8 +5201,29 @@ body > .v-navigation-drawer__scrim {
   gap: 8px 12px;
 }
 
-.fit-compare-legend {
-  margin: 12px 0 0;
+.fit-compare-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fit-compare-chip .ov-legend__swatch {
+  box-shadow: 0 0 0 1px var(--orbital-canvas);
+}
+
+.fit-compare-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fit-compare-order .v-btn-toggle {
+  gap: 8px;
+}
+
+.fit-compare-order .v-btn-toggle .v-btn {
+  border-radius: var(--orbital-radius-sm) !important;
 }
 
 .fit-compare-swatch--minimum {
@@ -5224,10 +5245,6 @@ body > .v-navigation-drawer__scrim {
 .fit-compare-empty {
   margin: 16px 0 0;
   font-size: 0.875rem;
-}
-
-.fit-compare-footnote {
-  margin: 8px 0 0;
 }
 
 .fit-compare-chart {
@@ -5442,35 +5459,40 @@ body > .v-navigation-drawer__scrim {
   gap: 4px;
 }
 
-.fit-compare-cluster__reason {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.fit-compare-cluster__status {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--orbital-radius-xs);
+  padding: 2px 4px;
+  background: transparent;
   color: var(--orbital-muted);
+  cursor: pointer;
+  font: inherit;
   font-size: 0.75rem;
   line-height: 1.4;
   text-align: center;
 }
 
-.fit-compare-cluster__flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.fit-compare-cluster__status:hover {
+  color: var(--orbital-ink);
+  text-decoration: underline;
+}
+
+.fit-compare-cluster__status:focus-visible {
+  outline: 2px solid var(--orbital-accent);
+  outline-offset: 1px;
+}
+
+.fit-compare-cluster__status--stale {
   font-family: var(--orbital-font-mono);
   font-size: 0.6875rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-}
-
-.fit-compare-cluster__flag--stale {
   color: var(--orbital-warn);
-}
-
-.fit-compare-cluster__refresh.v-btn {
-  flex: none;
 }
 
 .fit-compare-cluster--excluded .fit-compare-cluster__value {
@@ -5499,10 +5521,6 @@ body > .v-navigation-drawer__scrim {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
-}
-
-.fit-compare-sheet__weights {
-  margin-bottom: 16px;
 }
 
 .fit-compare-weights__updated {

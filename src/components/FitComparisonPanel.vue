@@ -105,45 +105,8 @@ const rows = computed(() =>
   }),
 )
 
-const activeCount = computed(
-  () => props.board.candidates.filter((candidate) => candidate.status === 'active').length,
-)
-const analysedCount = computed(() => entries.value.filter((entry) => entry.summary).length)
-const excludedCount = computed(() => Math.max(0, activeCount.value - analysedCount.value))
-const missingMinimum = computed(() => rows.value.filter((row) => row.tier === 1).length)
-const staleCount = computed(() => entries.value.filter((entry) => entry.stale).length)
 const loading = computed(() => fit.isBoardLoading(props.board.id))
 const error = computed(() => fit.boardErrorFor(props.board.id))
-
-const summaryText = computed(() => {
-  const parts = [`${activeCount.value} active`]
-
-  if (analysedCount.value) {
-    parts.push(`${analysedCount.value} analyzed`)
-  } else {
-    parts.push('no CV analyses yet')
-  }
-
-  if (missingMinimum.value) {
-    parts.push(
-      `${missingMinimum.value} ${missingMinimum.value === 1 ? 'misses' : 'miss'} a minimum`,
-    )
-  }
-
-  if (staleCount.value) {
-    parts.push(`${staleCount.value} stale`)
-  }
-
-  if (excludedCount.value) {
-    parts.push(`${excludedCount.value} not fully analyzed`)
-  }
-
-  if (analysedCount.value) {
-    parts.push(mode.value === 'default' ? 'default order' : 'custom weights')
-  }
-
-  return parts.join(' · ')
-})
 
 watch(
   () => props.board.id,
@@ -240,17 +203,8 @@ function openApplicant(applicantId: string): void {
     class="fit-compare-band"
     :class="{ 'fit-compare-band--collapsed': !expanded || isPhone }"
     title="Applicant comparison"
-    :subtitle="summaryText"
   >
     <template #actions>
-      <v-btn
-        variant="text"
-        :height="secondaryHeight"
-        prepend-icon="mdi-tune-variant"
-        @click="openWeights"
-      >
-        Weights
-      </v-btn>
       <v-btn
         variant="text"
         :height="secondaryHeight"
@@ -268,13 +222,13 @@ function openApplicant(applicantId: string): void {
         :rows="rows"
         :mode="mode"
         :selection="selection"
-        :excluded-count="excludedCount"
         :loading="loading"
         :error="error"
         @update:mode="mode = $event"
         @update:selection="selection = $event"
         @open-applicant="openApplicant"
         @refresh-fit="emit('refresh-fit', $event)"
+        @open-weights="openWeights"
       />
     </div>
   </OverviewPanel>
@@ -285,7 +239,6 @@ function openApplicant(applicantId: string): void {
         <div class="fit-compare-sheet__titles">
           <p class="eyebrow">{{ board.name }}</p>
           <h2 class="panel-title">Applicant comparison</h2>
-          <p class="meta">{{ summaryText }}</p>
         </div>
         <v-btn
           icon="mdi-close"
@@ -295,26 +248,17 @@ function openApplicant(applicantId: string): void {
         />
       </div>
       <div id="fit-compare-body" class="fit-compare-sheet__body">
-        <v-btn
-          class="fit-compare-sheet__weights"
-          variant="outlined"
-          :height="secondaryHeight"
-          prepend-icon="mdi-tune-variant"
-          @click="openWeights"
-        >
-          Weights
-        </v-btn>
         <FitComparisonContent
           :rows="rows"
           :mode="mode"
           :selection="selection"
-          :excluded-count="excludedCount"
           :loading="loading"
           :error="error"
           @update:mode="mode = $event"
           @update:selection="selection = $event"
           @open-applicant="openApplicant"
           @refresh-fit="emit('refresh-fit', $event)"
+          @open-weights="openWeights"
         />
       </div>
     </v-card>
@@ -340,8 +284,7 @@ function openApplicant(applicantId: string): void {
 
       <div class="orbital-dialog__body">
         <p class="fit-compare-weights__intro">
-          Weights order the comparison chart by weighted fit, with no minimum gate. They are shared
-          by everyone on this board and never reorder stage columns.
+          Weights order the comparison chart by weighted fit, with no minimum gate.
         </p>
 
         <v-alert
@@ -397,10 +340,6 @@ function openApplicant(applicantId: string): void {
             Total {{ draftTotal }}%
             <template v-if="!draftValid"> · weights must add up to 100%</template>
           </p>
-          <p class="meta">
-            Moving one slider adjusts its neighbor first, then the third if the neighbor reaches
-            zero.
-          </p>
         </div>
 
         <v-alert
@@ -425,7 +364,7 @@ function openApplicant(applicantId: string): void {
           :loading="savingWeights"
           @click="saveWeights"
         >
-          Save weights
+          Save
         </v-btn>
       </div>
     </v-card>
