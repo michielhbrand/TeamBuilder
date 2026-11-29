@@ -50,7 +50,7 @@ scale, Orbital can read as a generic SaaS theme. Use the motif and the tokens de
 | Overview charts      | `QuarterChart.vue`, `HireTimeChart.vue`, `PipelineLine.vue`, `StageBars.vue`, `FlowRows.vue` |
 | Overview lists       | `AttentionList.vue`, `ActivityFeed.vue`, `RoleDeadlineTable.vue`                             |
 | Chart tooltip        | `src/components/ChartTooltip.vue`                                                            |
-| Candidate comparison | `FitComparison{Panel,Content,Chart}.vue`                                                     |
+| Applicant comparison | `FitComparison{Panel,Content,Chart}.vue`                                                     |
 | Theme toggle         | `src/components/ThemeToggle.vue`                                                             |
 | Visual exploration   | `design/ui-directions.html`                                                                  |
 | Board concept        | `design/hiring-pipeline-step-columns.html`                                                   |
@@ -589,12 +589,12 @@ class. Keep the rules attached to the field.
   explains it and **Similarities and gaps** becomes the main content under "How the CV compares
   with the job spec". Do not add a composite score, percentage, verdict pill, or confidence
   label to the drawer verdict; the counts and bars are facts, not a rating. The separate
-  board-level Candidate Comparison is the only place a weighted fit value is allowed.
+  board-level Applicant comparison is the only place a weighted fit value is allowed.
 - Similarities use the signal marker and gaps use the danger marker. Color is never the only
   cue because the section labels carry the meaning.
 - On the board, each stage is ordered by time in stage, longest first, with no fit rank. Cards
   keep only the compact `Min 4/5 · Rec 2/3` counts; a danger icon appears when a minimum
-  requirement is not met. The Candidate Comparison chart is the primary rank indicator. Never
+  requirement is not met. The Applicant comparison chart is the primary rank indicator. Never
   hide the applicant's stage or move candidates between stages for ranking.
 - Re-analysis always opens `FitConsentDialog` first. The dialog must explain what is sent
   (including education, work experience, and skills), what is removed, that Kilo may log or
@@ -603,18 +603,25 @@ class. Keep the rules attached to the field.
 - While analysis runs, show an indeterminate progress line or spinner with the current progress
   text. A failure stays in the tab and never hides the previous result.
 
-### Candidate comparison
+### Applicant comparison
 
-- The board page has a **Candidate Comparison** band between `PageHeader` and the stage tabs.
-  It is collapsed by default with a one-line summary and a **Weights** button. Expanding shows
-  the chart inline on desktop and in a full-screen sheet at `720px` and below.
+- The board page has an **Applicant comparison** band (sentence case; the feature is called
+  Candidate Comparison in code and docs, but the UI says Applicant) between `PageHeader` and the
+  stage tabs. It is an `OverviewPanel` collapsed by default with a one-line summary, a
+  **Weights** text button, and a **Show** / **Hide** text button; both match the closed-row
+  toggle height (36px, 40px at `1024px` and below or on touch). Expanding shows the chart inline
+  on desktop and in a full-screen `.orbital-dialog` sheet at `720px` and below (eyebrow with the
+  board name, panel title, summary, close button; no Vuetify toolbar).
 - It includes every active applicant on the board, labeled with their stage, in one flat
   left-to-right order. Closed applicants are excluded. Stale analyses keep their bars with a
   **Stale** flag and refresh action. Applicants without a complete analysis sort last with
   greyed bars, a reason, and a refresh action; a muted note explains the greyed rows.
 - Each candidate has three bars: **Minimum**, **Recommended**, and **Skills**. A bar is a
   met-share of `(full + 0.5 × partial) / total`, drawn on a shared 0–100% axis. Group toggle
-  chips hide a group's bars and remove it from the ordering.
+  chips (`.ov-chip`, multi-select, labelled **Show**) hide a group's bars and remove it from the
+  ordering. The ordering is a single-select outlined `v-btn-toggle` labelled **Order**
+  (**Default** / **Custom weights**), the same control as the Account Appearance toggle, so it
+  never looks like the multi-select chips.
 - **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares. It
   shows a position (`#1`, `#2`) instead of a combined score. **Custom weights** uses the
   board's saved percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted
@@ -625,15 +632,25 @@ class. Keep the rules attached to the field.
   the weighted total sorts descending with no gate. The chart note must say that stage columns
   are ordered by time in stage and that partial matches count as half; weights never reorder
   cards or stages.
-- The Custom weights dialog uses three horizontal percent sliders that move the adjacent counter
+- The Custom weights dialog uses the `.orbital-dialog` head / body / actions shell (eyebrow,
+  panel title, `updated_at` line, close button; **Reset** on the left of the actions) and three
+  horizontal percent sliders, each labelled with its legend swatch, that move the adjacent counter
   first (Minimum → Recommended, Recommended → Skills, Skills → Recommended) and spill the
   remainder into the third when the counter reaches zero, with **Reset**, **Cancel**, and **Save
   weights**. It shows the board's `updated_at` and warns if the board changes while it is open.
   The draft previews the chart while the dialog is open; saving is pessimistic and shows Saving /
-  error states. Weights are shared per board and persisted on `public.boards.fit_weights`.
+  error states (a tonal error alert). Weights are shared per board and persisted on
+  `public.boards.fit_weights`.
 - Bar fills are **Minimum = ink**, **Recommended = accent**, **Skills = `--orbital-line-input`**.
   Never use signal or danger for a group; a missed minimum is a tier and a text/`aria` fact,
-  not a color. Keep the legend, per-bar `full/total` counts, and the candidate's total visible.
+  not a color. Keep the legend (the shared `.ov-legend`, listing only the visible groups), per-bar
+  `full/total` counts, and the applicant's position or total visible.
+- The 0 / 50 / 100% axis ticks are centered on their gridlines, and the bars share the gridlines'
+  baseline (the `--fit-compare-plot` and `--fit-compare-inset` variables); the baseline uses
+  `line-input`. The position or total is mono at 500. The Stale flag matches the card's (warn mono,
+  alert icon); an exclusion reason is sentence-case `.meta` text that wraps to two lines and is
+  never truncated to an uppercase label. Footnotes (stale and not fully analyzed) are muted
+  `.meta`, never warn-colored.
 - Each candidate cluster's main button opens the applicant drawer. Stale and excluded clusters
   also show a separate refresh button; never nest it inside the main button. Hovering a bar
   shows the exact counts and met-share. The chart scrolls horizontally with a visible

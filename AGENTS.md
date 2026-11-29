@@ -237,7 +237,8 @@ npm run build
   the met / partly met / not shown shapes. `src/lib/fit-view.ts` holds the status wording and
   verdict headline. A missing minimum is the only danger-colored requirement.
 - `src/components/FitComparisonPanel.vue` — the board's collapsible **Candidate Comparison**
-  band, including the Custom weights slider dialog with its `updated_at` conflict warning and
+  band (UI title "Applicant comparison"; the copy guard rejects "Candidate Comparison" in
+  components), including the Custom weights slider dialog with its `updated_at` conflict warning and
   the phone full-screen sheet.
 - `src/components/FitComparisonContent.vue` — comparison toolbar (group toggles, Default /
   Custom weights), legend, empty states, stale/excluded notes, and refresh forwarding.

@@ -32,6 +32,8 @@ const emit = defineEmits<{
 const boards = useBoardsStore()
 const fit = useFitStore()
 const isPhone = useMediaQuery('(max-width: 720px)')
+const isCompact = useMediaQuery('(max-width: 1024px), (hover: none)')
+const secondaryHeight = computed(() => (isCompact.value ? 40 : 36))
 
 const expanded = ref(false)
 const phoneOpen = ref(false)
@@ -133,7 +135,7 @@ const summaryText = computed(() => {
   }
 
   if (excludedCount.value) {
-    parts.push(`${excludedCount.value} excluded`)
+    parts.push(`${excludedCount.value} not fully analyzed`)
   }
 
   if (analysedCount.value) {
@@ -237,16 +239,21 @@ function openApplicant(applicantId: string): void {
   <OverviewPanel
     class="fit-compare-band"
     :class="{ 'fit-compare-band--collapsed': !expanded || isPhone }"
-    title="Candidate Comparison"
+    title="Applicant comparison"
     :subtitle="summaryText"
   >
     <template #actions>
-      <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
+      <v-btn
+        variant="text"
+        :height="secondaryHeight"
+        prepend-icon="mdi-tune-variant"
+        @click="openWeights"
+      >
         Weights
       </v-btn>
       <v-btn
         variant="text"
-        size="small"
+        :height="secondaryHeight"
         :append-icon="expanded || phoneOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
         :aria-expanded="isPhone ? phoneOpen : expanded"
         aria-controls="fit-compare-body"
@@ -273,20 +280,30 @@ function openApplicant(applicantId: string): void {
   </OverviewPanel>
 
   <v-dialog v-model="phoneOpen" fullscreen transition="dialog-bottom-transition">
-    <v-card class="fit-compare-phone">
-      <v-toolbar density="compact">
-        <v-toolbar-title>Candidate Comparison</v-toolbar-title>
-        <v-btn variant="text" size="small" prepend-icon="mdi-tune-variant" @click="openWeights">
-          Weights
-        </v-btn>
+    <v-card class="orbital-dialog fit-compare-sheet">
+      <div class="orbital-dialog__head fit-compare-sheet__head">
+        <div class="fit-compare-sheet__titles">
+          <p class="eyebrow">{{ board.name }}</p>
+          <h2 class="panel-title">Applicant comparison</h2>
+          <p class="meta">{{ summaryText }}</p>
+        </div>
         <v-btn
           icon="mdi-close"
           variant="text"
-          aria-label="Close comparison"
+          aria-label="Close applicant comparison"
           @click="phoneOpen = false"
         />
-      </v-toolbar>
-      <v-card-text id="fit-compare-body" class="fit-compare-phone__body">
+      </div>
+      <div id="fit-compare-body" class="fit-compare-sheet__body">
+        <v-btn
+          class="fit-compare-sheet__weights"
+          variant="outlined"
+          :height="secondaryHeight"
+          prepend-icon="mdi-tune-variant"
+          @click="openWeights"
+        >
+          Weights
+        </v-btn>
         <FitComparisonContent
           :rows="rows"
           :mode="mode"
@@ -299,25 +316,37 @@ function openApplicant(applicantId: string): void {
           @open-applicant="openApplicant"
           @refresh-fit="emit('refresh-fit', $event)"
         />
-      </v-card-text>
+      </div>
     </v-card>
   </v-dialog>
 
-  <v-dialog v-model="weightsOpen" max-width="460">
-    <v-card class="fit-compare-weights">
-      <v-card-title>Custom weights</v-card-title>
-      <v-card-text>
-        <p class="meta fit-compare-weights__intro">
-          Custom weights order the comparison by weighted fit. The default order compares Minimum,
-          then Recommended, then Skills. Stage columns are ordered by time in stage.
-        </p>
-        <p v-if="weightsUpdatedText" class="meta fit-compare-weights__updated">
-          {{ weightsUpdatedText }}
+  <v-dialog v-model="weightsOpen" max-width="480">
+    <v-card class="orbital-dialog fit-compare-weights">
+      <div class="orbital-dialog__head">
+        <div>
+          <p class="eyebrow">Applicant comparison</p>
+          <h2 class="panel-title">Custom weights</h2>
+          <p v-if="weightsUpdatedText" class="meta fit-compare-weights__updated">
+            {{ weightsUpdatedText }}
+          </p>
+        </div>
+        <v-btn
+          icon="mdi-close"
+          variant="text"
+          aria-label="Close custom weights"
+          @click="weightsOpen = false"
+        />
+      </div>
+
+      <div class="orbital-dialog__body">
+        <p class="fit-compare-weights__intro">
+          Weights order the comparison chart by weighted fit, with no minimum gate. They are shared
+          by everyone on this board and never reorder stage columns.
         </p>
 
         <v-alert
           v-if="weightsConflict"
-          class="orbital-alert fit-compare-weights__conflict"
+          class="orbital-alert"
           type="warning"
           density="compact"
           variant="tonal"
@@ -334,7 +363,14 @@ function openApplicant(applicantId: string): void {
         <div class="fit-compare-weights__fields">
           <div v-for="key in FIT_WEIGHT_KEYS" :key="key" class="fit-compare-weights__field">
             <div class="fit-compare-weights__field-head">
-              <span class="fit-compare-weights__label">{{ groupLabels[key] }}</span>
+              <span class="fit-compare-weights__label">
+                <i
+                  class="ov-legend__swatch"
+                  :class="`fit-compare-swatch--${key}`"
+                  aria-hidden="true"
+                />
+                {{ groupLabels[key] }}
+              </span>
               <span class="fit-compare-weights__value">{{ draftWeights[key] }}%</span>
             </div>
             <v-slider
@@ -353,22 +389,35 @@ function openApplicant(applicantId: string): void {
           </div>
         </div>
 
-        <p
-          class="fit-compare-weights__sum"
-          :class="{ 'fit-compare-weights__sum--error': !draftValid }"
-        >
-          Total {{ draftTotal }}%
-          <template v-if="!draftValid"> · weights must add up to 100%</template>
-        </p>
-        <p class="meta fit-compare-weights__hint">
-          Moving one slider adjusts its neighbor first, then the third if the neighbor reaches zero.
-        </p>
+        <div>
+          <p
+            class="fit-compare-weights__sum"
+            :class="{ 'fit-compare-weights__sum--error': !draftValid }"
+          >
+            Total {{ draftTotal }}%
+            <template v-if="!draftValid"> · weights must add up to 100%</template>
+          </p>
+          <p class="meta">
+            Moving one slider adjusts its neighbor first, then the third if the neighbor reaches
+            zero.
+          </p>
+        </div>
 
-        <p v-if="weightsError" class="fit-compare-weights__error">{{ weightsError }}</p>
-      </v-card-text>
-      <v-card-actions>
-        <v-btn variant="text" @click="resetWeights">Reset</v-btn>
-        <v-spacer />
+        <v-alert
+          v-if="weightsError"
+          class="orbital-alert"
+          type="error"
+          density="compact"
+          variant="tonal"
+        >
+          {{ weightsError }}
+        </v-alert>
+      </div>
+
+      <div class="orbital-dialog__actions">
+        <v-btn class="fit-compare-weights__reset" variant="text" @click="resetWeights">
+          Reset
+        </v-btn>
         <v-btn variant="text" @click="weightsOpen = false">Cancel</v-btn>
         <v-btn
           color="primary"
@@ -378,7 +427,7 @@ function openApplicant(applicantId: string): void {
         >
           Save weights
         </v-btn>
-      </v-card-actions>
+      </div>
     </v-card>
   </v-dialog>
 </template>

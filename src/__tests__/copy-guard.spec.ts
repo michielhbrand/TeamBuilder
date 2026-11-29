@@ -39,6 +39,9 @@ const banned = [
   '>Details<',
   'Changes save automatically',
   'Use the refresh button',
+  'Candidate Comparison',
+  'Candidate comparison',
+  'greyed',
 ]
 
 function vueFiles(dir: string): string[] {

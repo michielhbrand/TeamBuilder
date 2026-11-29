@@ -159,9 +159,9 @@ function statusCell(row: FitComparisonRow): string {
 <template>
   <div class="fit-compare-chart">
     <div class="fit-compare-axis" aria-hidden="true">
-      <span>100%</span>
-      <span>50%</span>
-      <span>0%</span>
+      <span class="fit-compare-axis__tick fit-compare-axis__tick--top">100%</span>
+      <span class="fit-compare-axis__tick fit-compare-axis__tick--mid">50%</span>
+      <span class="fit-compare-axis__tick fit-compare-axis__tick--bottom">0%</span>
     </div>
 
     <div class="fit-compare-scroll">
@@ -215,7 +215,7 @@ function statusCell(row: FitComparisonRow): string {
             </button>
 
             <div v-if="row.stale || !row.summary" class="fit-compare-cluster__actions">
-              <span v-if="!row.summary" class="fit-compare-cluster__flag">
+              <span v-if="!row.summary" class="fit-compare-cluster__reason">
                 {{ row.excludedReason ?? 'Not analyzed' }}
               </span>
               <span v-else class="fit-compare-cluster__flag fit-compare-cluster__flag--stale">
@@ -238,7 +238,7 @@ function statusCell(row: FitComparisonRow): string {
 
     <table class="sr-only">
       <caption>
-        Candidate comparison,
+        Applicant comparison,
         {{
           mode === 'custom' ? 'custom weights' : 'default order'
         }}

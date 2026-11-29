@@ -5,7 +5,8 @@ feature can be hardened without rediscovering them.
 
 ## What it does
 
-The board page shows a collapsible **Candidate Comparison** band between the page header and the
+The board page shows a collapsible **Candidate Comparison** band (titled "Applicant comparison" in
+the UI, per the terminology table) between the page header and the
 stage columns. It compares every active applicant on the board using the analyses the fit store
 already loaded.
 

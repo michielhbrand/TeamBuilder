@@ -31,7 +31,8 @@ const groupLabels: Record<FitWeightKey, string> = {
   skills: 'Skills',
 }
 
-const selectedCount = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]).length)
+const visibleKeys = computed(() => FIT_WEIGHT_KEYS.filter((key) => props.selection[key]))
+const selectedCount = computed(() => visibleKeys.value.length)
 const staleCount = computed(() => props.rows.filter((row) => row.stale).length)
 
 const excludedText = computed(() => {
@@ -39,7 +40,9 @@ const excludedText = computed(() => {
     return ''
   }
 
-  return `${props.excludedCount} active ${props.excludedCount === 1 ? 'applicant is' : 'applicants are'} not fully analyzed; ${props.excludedCount === 1 ? 'its bars are' : 'their bars are'} greyed out.`
+  return props.excludedCount === 1
+    ? '1 active applicant is not fully analyzed and is shown last in gray.'
+    : `${props.excludedCount} active applicants are not fully analyzed and are shown last in gray.`
 })
 
 const staleText = computed(() => {
@@ -47,85 +50,82 @@ const staleText = computed(() => {
     return ''
   }
 
-  return `${staleCount.value} ${staleCount.value === 1 ? 'analysis is' : 'analyses are'} stale; refresh a marked applicant to update the comparison.`
+  return staleCount.value === 1
+    ? '1 analysis is stale. Refresh it to update the comparison.'
+    : `${staleCount.value} analyses are stale. Refresh them to update the comparison.`
 })
 
 function toggle(key: FitWeightKey): void {
   emit('update:selection', { ...props.selection, [key]: !props.selection[key] })
 }
 
-function setMode(mode: FitComparisonMode): void {
-  emit('update:mode', mode)
+function setMode(mode: unknown): void {
+  if (mode === 'default' || mode === 'custom') {
+    emit('update:mode', mode)
+  }
 }
 </script>
 
 <template>
   <div class="fit-compare">
     <div class="fit-compare-controls">
-      <div class="fit-compare-toggle" role="group" aria-label="Fit groups">
-        <button
-          v-for="key in FIT_WEIGHT_KEYS"
-          :key="key"
-          class="ov-chip"
-          type="button"
-          :aria-pressed="selection[key]"
-          @click="toggle(key)"
-        >
-          {{ groupLabels[key] }}
-        </button>
+      <div class="fit-compare-control">
+        <span id="fit-compare-groups-label" class="meta">Show</span>
+        <div class="ov-chips" role="group" aria-labelledby="fit-compare-groups-label">
+          <button
+            v-for="key in FIT_WEIGHT_KEYS"
+            :key="key"
+            class="ov-chip"
+            type="button"
+            :aria-pressed="selection[key]"
+            @click="toggle(key)"
+          >
+            {{ groupLabels[key] }}
+          </button>
+        </div>
       </div>
 
-      <div class="fit-compare-toggle" role="group" aria-label="Ordering">
-        <button
-          class="ov-chip"
-          type="button"
-          :aria-pressed="mode === 'default'"
-          @click="setMode('default')"
+      <div class="fit-compare-control">
+        <span id="fit-compare-order-label" class="meta">Order</span>
+        <v-btn-toggle
+          :model-value="mode"
+          aria-labelledby="fit-compare-order-label"
+          color="primary"
+          density="compact"
+          divided
+          mandatory
+          variant="outlined"
+          @update:model-value="setMode"
         >
-          Default
-        </button>
-        <button
-          class="ov-chip"
-          type="button"
-          :aria-pressed="mode === 'custom'"
-          @click="setMode('custom')"
-        >
-          Custom weights
-        </button>
+          <v-btn value="default">Default</v-btn>
+          <v-btn value="custom">Custom weights</v-btn>
+        </v-btn-toggle>
       </div>
     </div>
 
-    <div class="fit-compare-legend" aria-label="Legend">
-      <span class="fit-compare-legend__item">
-        <i class="fit-compare-swatch fit-compare-swatch--minimum" aria-hidden="true" />Minimum
-      </span>
-      <span class="fit-compare-legend__item">
-        <i
-          class="fit-compare-swatch fit-compare-swatch--recommended"
-          aria-hidden="true"
-        />Recommended
-      </span>
-      <span class="fit-compare-legend__item">
-        <i class="fit-compare-swatch fit-compare-swatch--skills" aria-hidden="true" />Skills
+    <div class="ov-legend fit-compare-legend" aria-label="Legend">
+      <span v-for="key in visibleKeys" :key="key" class="ov-legend__item">
+        <i class="ov-legend__swatch" :class="`fit-compare-swatch--${key}`" aria-hidden="true" />
+        {{ groupLabels[key] }}
       </span>
     </div>
 
     <p class="meta fit-compare-note">
       <template v-if="mode === 'default'">
-        Default order compares Minimum first, then Recommended, then Skills. Candidates with a
-        missed minimum rank after those without. Partial matches count as half.
+        Ordered by Minimum, then Recommended, then Skills; applicants who miss a minimum come last.
       </template>
-      <template v-else>
-        Custom weights order this chart by weighted fit; a missed minimum does not gate the order.
-        Partial matches count as half.
-      </template>
-      Stage columns are ordered by time in stage.
+      <template v-else
+        >Ordered by weighted fit; a missed minimum does not change the order.</template
+      >
+      Partial matches count as half. Stage columns stay ordered by time in stage.
     </p>
 
-    <p v-if="loading" class="fit-compare-empty">Loading CV analyses…</p>
-    <p v-else-if="error" class="fit-compare-empty">{{ error }}</p>
-    <p v-else-if="!rows.length" class="fit-compare-empty">No active applicants on this board.</p>
-    <p v-else-if="!selectedCount" class="fit-compare-empty">
+    <p v-if="loading" class="meta fit-compare-empty">Loading CV analyses…</p>
+    <p v-else-if="error" class="meta fit-compare-empty">{{ error }}</p>
+    <p v-else-if="!rows.length" class="meta fit-compare-empty">
+      No active applicants on this board.
+    </p>
+    <p v-else-if="!selectedCount" class="meta fit-compare-empty">
       Select at least one group to compare.
     </p>
     <FitComparisonChart
@@ -137,7 +137,7 @@ function setMode(mode: FitComparisonMode): void {
       @refresh-fit="emit('refresh-fit', $event)"
     />
 
-    <p v-if="staleText" class="meta fit-compare-stale">{{ staleText }}</p>
-    <p v-if="excludedText" class="meta fit-compare-excluded">{{ excludedText }}</p>
+    <p v-if="staleText" class="meta fit-compare-footnote">{{ staleText }}</p>
+    <p v-if="excludedText" class="meta fit-compare-footnote">{{ excludedText }}</p>
   </div>
 </template>

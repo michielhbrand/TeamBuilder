@@ -491,7 +491,7 @@ the primary rank indicator.
 
 ### Candidate comparison
 
-The board page also has a collapsible **Candidate Comparison** band
+The board page also has a collapsible **Candidate Comparison** band (UI title "Applicant comparison")
 (`FitComparisonPanel.vue`, `FitComparisonContent.vue`, `FitComparisonChart.vue`). It is a
 read-only view over the analyses the fit store already loaded with `loadBoard`; it does not
 call Supabase or the Edge Function. `src/lib/fit-compare.ts` is pure and owns the met-share
