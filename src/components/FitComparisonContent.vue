@@ -54,39 +54,44 @@ function setMode(mode: unknown): void {
             v-for="key in FIT_WEIGHT_KEYS"
             :key="key"
             class="ov-chip fit-compare-chip"
+            :class="`fit-compare-chip--${key}`"
             type="button"
             :aria-pressed="selection[key]"
             @click="toggle(key)"
           >
-            <i class="ov-legend__swatch" :class="`fit-compare-swatch--${key}`" aria-hidden="true" />
             {{ groupLabels[key] }}
           </button>
         </div>
       </div>
 
-      <div class="fit-compare-control">
-        <span id="fit-compare-order-label" class="meta">Order</span>
-        <div class="fit-compare-order">
-          <v-btn-toggle
-            :model-value="mode"
-            aria-labelledby="fit-compare-order-label"
-            color="primary"
-            density="compact"
-            mandatory
-            variant="outlined"
-            @update:model-value="setMode"
-          >
-            <v-btn value="default">Default</v-btn>
-            <v-btn value="custom">Custom weights</v-btn>
-          </v-btn-toggle>
-          <v-btn
-            variant="text"
-            density="compact"
-            prepend-icon="mdi-tune-variant"
-            @click="emit('open-weights')"
-          >
-            Weights
-          </v-btn>
+      <div class="fit-compare-control fit-compare-control--order">
+        <div class="fit-compare-order" role="radiogroup" aria-label="Order">
+          <div class="fit-compare-order__row">
+            <v-radio
+              name="fit-compare-order"
+              label="Default ranking"
+              density="compact"
+              :model-value="mode === 'default'"
+              @update:model-value="setMode('default')"
+            />
+          </div>
+          <div class="fit-compare-order__row">
+            <v-radio
+              name="fit-compare-order"
+              label="Custom"
+              density="compact"
+              :model-value="mode === 'custom'"
+              @update:model-value="setMode('custom')"
+            />
+            <v-btn
+              icon="mdi-tune-variant"
+              variant="text"
+              density="compact"
+              aria-label="Edit custom weights"
+              title="Edit custom weights"
+              @click="emit('open-weights')"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -98,7 +103,7 @@ function setMode(mode: unknown): void {
       <template v-else
         >Ordered by weighted fit; a missed minimum does not change the order.</template
       >
-      Partial matches count as half. Stage columns stay ordered by time in stage.
+      Partial matches count as half.
     </p>
 
     <p v-if="loading" class="meta fit-compare-empty">Loading CV analyses…</p>

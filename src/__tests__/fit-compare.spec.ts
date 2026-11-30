@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_FIT_WEIGHTS,
   DEFAULT_FIT_SELECTION,
+  EQUAL_FIT_WEIGHTS,
   buildFitComparison,
   metShare,
   minimumTier,
@@ -99,6 +100,13 @@ describe('parseFitWeights', () => {
     expect(parseFitWeights({ minimum: '50', recommended: 30, skills: 20 })).toEqual(
       DEFAULT_FIT_WEIGHTS,
     )
+  })
+})
+
+describe('EQUAL_FIT_WEIGHTS', () => {
+  it('splits the total as evenly as whole percentages allow', () => {
+    expect(EQUAL_FIT_WEIGHTS).toEqual({ minimum: 33, recommended: 33, skills: 34 })
+    expect(parseFitWeights(EQUAL_FIT_WEIGHTS)).toEqual(EQUAL_FIT_WEIGHTS)
   })
 })
 

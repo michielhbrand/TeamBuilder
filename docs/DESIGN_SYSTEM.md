@@ -609,8 +609,11 @@ class. Keep the rules attached to the field.
   Candidate Comparison in code and docs, but the UI says Applicant) between `PageHeader` and the
   stage tabs. It is an `OverviewPanel` collapsed by default with a **Show** / **Hide** text
   button in the title bar, matching the closed-row toggle height (36px, 40px at `1024px` and
-  below or on touch). The title bar has no summary line. Expanding shows the chart inline on
-  desktop and in a full-screen `.orbital-dialog` sheet at `720px` and below (eyebrow with the
+  below or on touch). The title carries an **equalizer-outline** icon in front, mirroring the
+  **Closed** panel's archive icon, and the collapsed band matches the **Closed** panel summary
+  height (52px, 56px at `1024px` and below or on touch). The title bar has no summary line.
+  Expanding shows the chart inline on desktop and in a full-screen `.orbital-dialog` sheet at
+  `720px` and below (eyebrow with the
   board name, panel title, close button; no Vuetify toolbar).
 - It includes every active applicant on the board, labeled with their stage, in one flat
   left-to-right order. Closed applicants are excluded. Stale analyses keep their bars and show
@@ -619,16 +622,15 @@ class. Keep the rules attached to the field.
 - Each candidate has three bars: **Minimum**, **Recommended**, and **Skills**. A bar is a
   met-share of `(full + 0.5 × partial) / total`, drawn on a shared 0–100% axis. Group toggle
   chips (`.ov-chip`, multi-select, labelled **Show**) hide a group's bars and remove it from the
-  ordering; each chip carries the group's bar swatch, so no separate legend is needed. The
-  ordering is a single-select outlined `v-btn-toggle` labelled **Order**
-  (**Default** / **Custom weights**) with an 8px gap between the two buttons, the same control
-  as the Account Appearance toggle, so it never looks like the multi-select chips. The
-  **Weights** text button sits beside the order toggle in the controls row, not in the title
-  bar.
+  ordering; each chip uses its group's bar color as its border and, when selected, its fill, so
+  no separate legend is needed. The ordering is a stacked pair of radio buttons, **Default rank**
+  above **Custom weights**, so it never looks like the multi-select chips. A compact icon-only
+  **Edit custom weights** button sits on the **Custom weights** row and opens the weights dialog;
+  the group sits in the controls row, not in the title bar.
 - **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares. It
   shows a position (`#1`, `#2`) instead of a combined score. **Custom weights** uses the
   board's saved percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted
-  total. The selected order toggle and chart note state which mode is active.
+  total. The selected order radio and chart note state which mode is active.
 - In Default, candidates with no missed minimum always come first; within each tier the group
   shares sort descending in Minimum / Recommended / Skills order, then the shared lexicographic
   key, then name. The gate applies even when the Minimum bar is deselected. In Custom weights,
@@ -639,15 +641,16 @@ class. Keep the rules attached to the field.
   panel title, `updated_at` line, close button; **Reset** on the left of the actions) and three
   horizontal percent sliders, each labelled with its legend swatch, that move the adjacent counter
   first (Minimum → Recommended, Recommended → Skills, Skills → Recommended) and spill the
-  remainder into the third when the counter reaches zero, with **Reset**, **Cancel**, and **Save
-  weights**. It shows the board's `updated_at` and warns if the board changes while it is open.
+  remainder into the third when the counter reaches zero, with **Reset** (equal thirds, 33 / 33 /
+  34), **Cancel**, and **Save weights**. It shows the board's `updated_at` and warns if the board
+  changes while it is open.
   The draft previews the chart while the dialog is open; saving is pessimistic and shows Saving /
   error states (a tonal error alert). Weights are shared per board and persisted on
   `public.boards.fit_weights`.
 - Bar fills are **Minimum = ink**, **Recommended = accent**, **Skills = `--orbital-line-input`**.
   Never use signal or danger for a group; a missed minimum is a tier and a text/`aria` fact,
-  not a color. The Show chips carry the same swatches; do not add a separate legend. Keep per-bar
-  `full/total` counts and the applicant's position or total visible.
+  not a color. The Show chips use the same colors as borders and selected fills; do not add a
+  separate legend. Keep per-bar `full/total` counts and the applicant's position or total visible.
 - The 0 / 50 / 100% axis ticks are centered on their gridlines, and the bars share the gridlines'
   baseline (the `--fit-compare-plot` and `--fit-compare-inset` variables); the baseline uses
   `line-input`. The position or total is mono at 500. The Stale status matches the card's (warn

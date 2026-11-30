@@ -501,8 +501,9 @@ without a gate, and the comparison ordering. The band includes every active appl
 board and labels each with its stage. Stale analyses keep their bars and show a Stale status;
 incomplete or unanalyzed applicants sort last with greyed bars and a reason. The Stale status and
 the exclusion reason are the refresh actions, so no separate refresh button appears beside them.
-Refreshing from a card or chart opens the consent dialog in place. The Weights button sits in the
-controls row beside the Default / Custom weights toggle, and the title bar has no summary line.
+Refreshing from a card or chart opens the consent dialog in place. Stacked **Default rank** and
+**Custom weights** radio buttons choose the order, with a compact icon button beside them in the
+controls row, and the title bar has no summary line.
 
 The comparison order is the primary rank indicator. **Default** sorts by tier (no missed
 minimum before any missed minimum), then by Minimum, Recommended, and Skills met-shares, then by

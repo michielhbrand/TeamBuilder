@@ -12,14 +12,15 @@ already loaded.
 
 - Three bars per applicant: **Minimum**, **Recommended**, **Skills**.
 - A bar is a met-share: `(full + 0.5 × partial) / total`, on a shared 0–100% axis.
-- Group chips hide a group and remove it from the ordering; each chip carries its bar color, so
-  there is no separate legend.
+- Group chips hide a group and remove it from the ordering; each chip uses its bar color as its
+  border and selected fill, so there is no separate legend.
 - **Default** keeps a minimum gate, then orders by Minimum share, then Recommended share, then
   Skills share. It uses the bar values directly and shows a position (`#1`, `#2`) instead of a
   combined score.
 - **Custom weights** orders by weighted fit and has no minimum gate. It uses the board's saved
-  percentages and shows the weighted total. The **Weights** button sits in the controls row
-  beside the Default / Custom weights toggle, not in the title bar.
+  percentages and shows the weighted total. Stacked **Default rank** and **Custom weights** radio
+  buttons choose the order; a compact icon button beside them opens the weights dialog, not in
+  the title bar.
 - Stale analyses keep their bars and show a **Stale** status. Active applicants without a
   complete analysis are shown last with greyed bars and a reason. The Stale status and the
   exclusion reason are the refresh actions; there is no separate refresh button beside them.
@@ -126,8 +127,8 @@ gate; a high weighted total can outrank a candidate with no missed minimum.
   `fit_weights`; a local or manual deploy that runs the new bundle against an unmigrated database
   will fail board reads. The GitHub workflows push migrations first, but local development needs
   a reset.
-- **No presets, templates, or copy-from-board.** Reset only restores 50 / 30 / 20, and only takes
-  effect after Save.
+- **No presets, templates, or copy-from-board.** Reset brings the sliders as close to equal as
+  whole percentages allow (33 / 33 / 34), and only takes effect after Save.
 - **Auto-balancing makes exact targets fiddly.** Moving one slider adjusts one neighbor first, so
   setting an exact combination such as 60 / 20 / 20 may still take several moves. The value
   readouts and Reset button are the current mitigations.

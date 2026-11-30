@@ -6,6 +6,7 @@ import OverviewPanel from '@/components/OverviewPanel.vue'
 import {
   DEFAULT_FIT_SELECTION,
   DEFAULT_FIT_WEIGHTS,
+  EQUAL_FIT_WEIGHTS,
   FIT_WEIGHT_KEYS,
   buildFitComparison,
   fitWeightsTotal,
@@ -140,7 +141,7 @@ function openWeights(): void {
 }
 
 function resetWeights(): void {
-  draftWeights.value = { ...DEFAULT_FIT_WEIGHTS }
+  draftWeights.value = { ...EQUAL_FIT_WEIGHTS }
   weightDragBase.value = null
   weightsError.value = ''
 }
@@ -203,6 +204,7 @@ function openApplicant(applicantId: string): void {
     class="fit-compare-band"
     :class="{ 'fit-compare-band--collapsed': !expanded || isPhone }"
     title="Applicant comparison"
+    icon="mdi-equalizer-outline"
   >
     <template #actions>
       <v-btn

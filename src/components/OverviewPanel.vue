@@ -6,6 +6,7 @@ defineProps<{
   title: string
   subtitle?: string
   source?: 'live' | 'history'
+  icon?: string
 }>()
 
 const headingId = useId()
@@ -16,6 +17,7 @@ const headingId = useId()
     <header class="ov-panel__head">
       <div class="ov-panel__titles">
         <div class="ov-panel__title-row">
+          <v-icon v-if="icon" class="ov-panel__icon" :icon="icon" aria-hidden="true" />
           <h2 :id="headingId" class="ov-panel__title">{{ title }}</h2>
           <OverviewSourceTag v-if="source" :source="source" />
         </div>

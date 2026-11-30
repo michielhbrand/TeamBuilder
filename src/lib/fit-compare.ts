@@ -41,6 +41,12 @@ export const DEFAULT_FIT_WEIGHTS: FitWeights = {
   skills: 20,
 }
 
+export const EQUAL_FIT_WEIGHTS: FitWeights = {
+  minimum: 33,
+  recommended: 33,
+  skills: 34,
+}
+
 export const DEFAULT_FIT_SELECTION: FitComparisonSelection = {
   minimum: true,
   recommended: true,

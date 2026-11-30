@@ -4451,6 +4451,11 @@ body > .v-navigation-drawer__scrim {
   gap: 4px 10px;
 }
 
+.ov-panel__icon {
+  flex: none;
+  color: var(--orbital-muted);
+}
+
 .ov-panel__title {
   margin: 0;
   color: var(--orbital-ink);
@@ -5179,7 +5184,10 @@ body > .v-navigation-drawer__scrim {
 }
 
 .fit-compare-band--collapsed .ov-panel__head {
-  padding-bottom: 14px;
+  min-height: 52px;
+  align-items: center;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
 .fit-compare-band--collapsed .ov-panel__body {
@@ -5201,29 +5209,57 @@ body > .v-navigation-drawer__scrim {
   gap: 8px 12px;
 }
 
-.fit-compare-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.ov-chip.fit-compare-chip--minimum {
+  border-color: var(--orbital-ink);
+  color: var(--orbital-ink);
 }
 
-.fit-compare-chip .ov-legend__swatch {
-  box-shadow: 0 0 0 1px var(--orbital-canvas);
+.ov-chip.fit-compare-chip--minimum[aria-pressed='true'] {
+  border-color: var(--orbital-ink);
+  background: var(--orbital-ink);
+  color: var(--orbital-canvas);
+}
+
+.ov-chip.fit-compare-chip--recommended {
+  border-color: var(--orbital-accent);
+  color: var(--orbital-accent-text);
+}
+
+.ov-chip.fit-compare-chip--recommended[aria-pressed='true'] {
+  border-color: var(--orbital-accent);
+  background: var(--orbital-accent);
+  color: var(--orbital-accent-ink);
+}
+
+.ov-chip.fit-compare-chip--skills {
+  border-color: var(--orbital-line-input);
+  color: var(--orbital-ink);
+}
+
+.ov-chip.fit-compare-chip--skills[aria-pressed='true'] {
+  border-color: var(--orbital-line-input);
+  background: var(--orbital-line-input);
+  color: var(--orbital-ink);
+}
+
+.fit-compare-control--order {
+  align-items: flex-start;
 }
 
 .fit-compare-order {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fit-compare-order__row {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
-.fit-compare-order .v-btn-toggle {
-  gap: 8px;
-}
-
-.fit-compare-order .v-btn-toggle .v-btn {
-  border-radius: var(--orbital-radius-sm) !important;
+.fit-compare-order__row .v-radio {
+  flex: none;
 }
 
 .fit-compare-swatch--minimum {
