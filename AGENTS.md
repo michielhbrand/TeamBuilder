@@ -85,9 +85,17 @@ npm run build
 - `src/lib/supabase.ts` — the only Supabase client instance.
 - `src/lib/auth-link.ts` — reads invite/recovery link parameters before Supabase consumes
   the URL.
+- `src/types/organization.ts` — `Organization` and `OrganizationRole` (`owner`, `admin`,
+  `member`).
+- `src/lib/organizations-api.ts` — reads the signed-in user's memberships with their joined
+  organizations.
+- `src/stores/organizations.ts` — memberships, the active organization id (persisted under
+  `teambuilder.activeOrganizationId`), initialization, refresh, switching, and reset.
+- `src/lib/reset-workspace.ts` — `resetDataStores()` and `resetWorkspace()` for sign-out and
+  organization switches; the auth store uses it.
 - `src/stores/auth.ts` — owns session state, initialization, sign-in, full-name capture,
   actor-name derivation, password setup, sign-out, and dependent-store resets when the
-  session becomes `null`.
+  session becomes `null` (through `resetWorkspace`).
 - `src/types/pipeline.ts` — board, stage, applicant, applicant event, and summary types.
 - `src/types/fit.ts` — applicant CV/job-spec analysis types and the per-board `FitWeights`
   shape.
@@ -160,7 +168,7 @@ npm run build
   `matchMedia` result that removes its listener when the scope stops.
 - `src/stores/boards.ts` — persisted board and stage state, derived `groups` / `orderedBoards`,
   board actions (including the pessimistic `fit_weights` save), and the focus/visibility
-  refresh used to keep the shared workspace current.
+  refresh used to keep the organization workspace current.
 - `src/stores/applicants.ts` — applicant lookup, applicant CRUD, moves, status changes,
   dirty-field debounced autosave, and edit snapshots.
 - `src/stores/applicant-activity.ts` — applicant events and notes with per-applicant loading
@@ -179,6 +187,10 @@ npm run build
 - `src/components/UndoToast.vue` — bottom-left status toast with an Undo action, mounted once
   in `AppShell.vue`.
 - `supabase/migrations/` — Postgres tables, RLS policies, indexes, and board RPC functions.
+- `supabase/migrations/20261203000000_organizations.sql` — organizations and memberships,
+  the `is_org_member` / `is_org_admin` helpers, `organization_id` backfill and composite
+  foreign keys, organization-scoped RLS and storage policies, immutable organization ids, and
+  organization-aware `create_board` / `bump_hiring_month` / history functions.
 - `supabase/migrations/20261115000000_hiring_history.sql` — `public.hiring_monthly`,
   `public.hire_history`, the `applicants_record_history` trigger and its security-definer
   functions, and the backfill from live data.
@@ -196,7 +208,8 @@ npm run build
   what the browser extracts.
 - `supabase/functions/.env.example` — placeholders for server-side function secrets.
 - `src/router/index.ts` — routes and the auth guard.
-- `src/components/AppShell.vue` — top-bar navigation and shared layout for protected pages.
+- `src/components/AppShell.vue` — top-bar navigation, organization switcher, and shared layout
+  for protected pages.
 - `src/components/AuthShell.vue` — shared Orbital layout for login and password setup.
 - `src/components/FullNameDialog.vue` — blocking full-name capture for signed-in users whose
   profile has no name yet.
@@ -278,6 +291,8 @@ npm run build
 - `src/views/ForgotPasswordView.vue` — password reset request at `/forgot-password`; shows the
   same confirmation whether or not the account exists and throttles resend for 30 seconds.
 - `src/views/SetPasswordView.vue` — invite and password update form.
+- `src/views/NoOrganizationView.vue` — signed-in users with no membership: explains the state,
+  can check again, and can sign out.
 - `src/views/OverviewView.vue` — post-login hiring dashboard: department chips (filter every
   widget), six KPIs, needs attention and latest activity, roles by deadline, "Hiring over time"
   and "How long hires take" (history, with a last-4-quarters / all-on-record range), and a "One
@@ -335,15 +350,30 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   and only its name button, star, and tray buttons are focusable. The tools tray must stay
   keyboard reachable (`:focus-within`) and always visible at `1024px` and below. Time in stage
   is plain muted text; never color it by age.
-- The shared workspace refreshes on window focus and when the tab becomes visible. A refresh
+- The organization workspace refreshes on window focus and when the tab becomes visible. A refresh
   merges remote boards and applicants in place and preserves dirty local profile fields, so
   another user's move or edit appears without a full page reload.
 - Keep Supabase queries and row/domain mapping in the split API modules under `src/lib/`
   (`boards-api.ts`, `applicants-api.ts`, `activity-api.ts`, `storage-api.ts`, and
   `fit-api.ts`), sharing row mappers through `api-shared.ts`. Board data is persisted in the
   tables created by `supabase/migrations/`.
-- Every signed-in user shares the same workspace. RLS policies allow the `authenticated`
-  role only; do not grant board access to `anon`.
+- Data is scoped to an organization. Every signed-in user can belong to one or more
+  organizations and switches the active one in `AppShell`; all data stores read
+  `useOrganizationsStore().activeOrganizationId` and must pass it to their API queries.
+  Switching organizations resets dependent stores and reloads the workspace. Users with no
+  membership are routed to `/no-organization`. RLS policies allow the `authenticated` role
+  and check `public.is_org_member(organization_id)`; do not grant board access to `anon`.
+- Organizations and memberships are administered in Supabase (dashboard or service role).
+  There is no in-app member management. Only the service role may write
+  `public.organizations` or `public.organization_members`; signed-in users can read their own
+  memberships and organizations. Roles are `owner`, `admin`, and `member`; all members may
+  read and write the organization's hiring data.
+- Every tenant table carries `organization_id`; client inserts send it explicitly, every
+  query filters by it, and composite foreign keys `(organization_id, board_id)` prevent
+  cross-organization child rows. A trigger makes `organization_id` immutable after insert.
+- Storage object paths stay `<applicant-id>/cv.pdf` and `<board-id>/job-spec.pdf`; storage
+  policies resolve membership from those ids through `can_access_cv_object` and
+  `can_access_job_spec_object`. Keep existing paths so those helpers keep working.
 - Deleting a board cascades to its stages, applicants, events, notes, and fit analyses.
   Deleting an applicant is permanent and also deletes its events, notes, and fit analysis.
   Deleting a stage reassigns its applicants to the first stage, which cannot be deleted or
@@ -487,6 +517,10 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   gender, age, or other sensitive personal fields. Consent is required for every analysis,
   including re-evaluation, and the UI must state that Kilo may log or train on free-tier
   requests.
+- The `fit-analysis` Edge Function loads the applicant through the caller's JWT/RLS client
+  before any service-role read or write, so an applicant outside the caller's organizations
+  returns 404. It stamps the applicant's `organization_id` on requirement sets, analyses, and
+  events.
 - Fit results are stored in `public.applicant_fit_analyses`, one row per applicant, scoped by
   the composite `(board_id, applicant_id)` foreign key. Authenticated users may select;
   only the Edge Function with the service role may insert or update. Validate the model JSON
@@ -538,11 +572,13 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   write policies for the intended roles, explicitly grant table privileges to `authenticated`,
   and revoke them from `anon`. RLS does not replace table grants. Do not expose board data to
   `anon`.
-- Hiring history uses `public.hiring_monthly` (`month` as the first day of the month,
-  `department`, `applicants_in`, `hired`, `rejected`; primary key `(month, department)`) and
-  `public.hire_history` (`applicant_id` as an opaque primary key, `department`, `hired_on`,
-  `days_to_hire`). Neither table has foreign keys or personal data, so deleting boards or
-  applicants never touches them. RLS gives `authenticated` select only; `anon` has nothing and
+- Hiring history uses `public.hiring_monthly` (`organization_id`, `month` as the first day of
+  the month, `department`, `applicants_in`, `hired`, `rejected`; primary key
+  `(organization_id, month, department)`) and
+  `public.hire_history` (`organization_id`, `applicant_id` as an opaque primary key,
+  `department`, `hired_on`, `days_to_hire`). Both carry `organization_id` but have no board or
+  applicant foreign keys and no personal data, so deleting boards or applicants never touches
+  them. RLS gives `authenticated` select for their organization only; `anon` has nothing and
   clients cannot insert, update, or delete. The `applicants_record_history` trigger
   (`after insert or update` on `public.applicants`) maintains them through security-definer
   functions with execute revoked from everyone, in the same transaction as the applicant

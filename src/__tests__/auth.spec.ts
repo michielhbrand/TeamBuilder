@@ -40,6 +40,7 @@ import { useApplicantsStore } from '@/stores/applicants'
 import { useAuthStore } from '@/stores/auth'
 import { useBoardsStore } from '@/stores/boards'
 import { useHistoryStore } from '@/stores/history'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useUndoStore } from '@/stores/undo'
 
 const candidate: Candidate = {
@@ -92,6 +93,9 @@ const session = {
 describe('auth store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
 
     mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
@@ -297,6 +301,8 @@ describe('auth store', () => {
     expect(activity.eventsFor('c1')).toEqual([])
     expect(activity.notesFor('c1')).toEqual([])
     expect(applicants.pendingProfileValues('c1')).toBeUndefined()
+    expect(useOrganizationsStore().activeOrganizationId).toBeNull()
+    expect(useOrganizationsStore().memberships).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
   })
 

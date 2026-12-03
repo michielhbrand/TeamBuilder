@@ -26,6 +26,7 @@ vi.mock('@/lib/storage-api', () => ({
 
 import { useBoardsStore } from '@/stores/boards'
 import { useApplicantsStore } from '@/stores/applicants'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
   return {
@@ -77,6 +78,9 @@ async function initializedStore() {
 describe('boards store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchBoards.mockResolvedValue([makeBoard()])
     mocks.deleteBoard.mockResolvedValue(undefined)
@@ -166,7 +170,7 @@ describe('boards store', () => {
     const deleted = await store.deleteColumn(board.id, 's2')
 
     expect(deleted).toBe(true)
-    expect(mocks.deleteBoardColumn).toHaveBeenCalledWith('s2')
+    expect(mocks.deleteBoardColumn).toHaveBeenCalledWith('org-1', 's2')
     expect(candidate.stepId).toBe(first.id)
     expect(board.steps.map((step) => step.id)).toEqual(['s1'])
   })
@@ -245,7 +249,11 @@ describe('boards store', () => {
     const reordered = await store.reorderColumns(board.id, ['s1', 's3', 's2'])
 
     expect(reordered).toBe(true)
-    expect(mocks.reorderBoardColumns).toHaveBeenCalledExactlyOnceWith(board.id, ['s1', 's3', 's2'])
+    expect(mocks.reorderBoardColumns).toHaveBeenCalledExactlyOnceWith('org-1', board.id, [
+      's1',
+      's3',
+      's2',
+    ])
     expect(board.steps.map((step) => step.name)).toEqual(['Applied', 'Offer', 'Interview'])
     expect(board.steps.map((step) => step.position)).toEqual([0, 1, 2])
 
@@ -266,7 +274,7 @@ describe('boards store', () => {
     const deleted = await store.deleteBoard(board.id)
 
     expect(deleted).toBe(true)
-    expect(mocks.deleteBoard).toHaveBeenCalledExactlyOnceWith(board.id)
+    expect(mocks.deleteBoard).toHaveBeenCalledExactlyOnceWith('org-1', board.id)
     expect(store.boards).toEqual([])
   })
 
@@ -302,7 +310,7 @@ describe('boards store', () => {
     const added = await store.addColumn(board.id, 'Offer')
 
     expect(added).toBe(true)
-    expect(mocks.addBoardColumn).toHaveBeenCalledWith(board.id, 'Offer')
+    expect(mocks.addBoardColumn).toHaveBeenCalledWith('org-1', board.id, 'Offer')
     expect(board.steps[board.steps.length - 1]).toEqual({
       id: 's3',
       name: 'Offer',

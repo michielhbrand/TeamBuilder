@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -12,6 +13,12 @@ const routes: RouteRecordRaw[] = [
     path: '/forgot-password',
     name: 'forgot-password',
     component: () => import('@/views/ForgotPasswordView.vue'),
+  },
+  {
+    path: '/no-organization',
+    name: 'no-organization',
+    component: () => import('@/views/NoOrganizationView.vue'),
+    meta: { requiresAuth: true },
   },
   {
     path: '/set-password',
@@ -73,11 +80,27 @@ router.beforeEach(async (to) => {
     return { name: 'set-password' }
   }
 
-  if (isEntryRoute && auth.isAuthenticated) {
+  if (!auth.isAuthenticated || to.name === 'set-password') {
+    return true
+  }
+
+  const organizations = useOrganizationsStore()
+  await organizations.initialize()
+  const hasOrganization = Boolean(organizations.activeOrganizationId)
+
+  if (isEntryRoute) {
+    return { name: hasOrganization ? 'overview' : 'no-organization' }
+  }
+
+  if (!hasOrganization) {
+    return to.name === 'no-organization' ? true : { name: 'no-organization' }
+  }
+
+  if (to.name === 'no-organization') {
     return { name: 'overview' }
   }
 
-  if (to.meta.requiresAuth && auth.isAuthenticated) {
+  if (to.meta.requiresAuth) {
     await useBoardsStore().initialize()
   }
 

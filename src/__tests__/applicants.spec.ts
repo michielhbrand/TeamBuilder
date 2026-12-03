@@ -42,6 +42,7 @@ vi.mock('@/lib/storage-api', () => ({
 
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useUndoStore } from '@/stores/undo'
 
 function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
@@ -95,6 +96,9 @@ async function initializedStores() {
 describe('applicants store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchBoards.mockResolvedValue([makeBoard()])
     mocks.updateApplicant.mockResolvedValue(undefined)
@@ -117,6 +121,7 @@ describe('applicants store', () => {
 
     expect(candidate.stepId).toBe('s2')
     expect(mocks.updateApplicant).toHaveBeenCalledWith(
+      'org-1',
       candidate.id,
       expect.objectContaining({ columnId: 's2', status: 'active' }),
     )
@@ -155,7 +160,7 @@ describe('applicants store', () => {
     await useUndoStore().run()
 
     expect(applicants.candidateById('c1')?.status).toBe('active')
-    expect(mocks.reopenApplicantIfStatus).toHaveBeenCalledExactlyOnceWith('c1', 'hired')
+    expect(mocks.reopenApplicantIfStatus).toHaveBeenCalledExactlyOnceWith('org-1', 'c1', 'hired')
   })
 
   it('undo is a no-op locally when the server reports zero rows changed', async () => {
@@ -243,8 +248,13 @@ describe('applicants store', () => {
 
     await applicants.flushCandidate(candidate.id)
 
-    const [id, patch] = mocks.updateApplicant.mock.calls[0] as [string, Record<string, unknown>]
+    const [organizationId, id, patch] = mocks.updateApplicant.mock.calls[0] as [
+      string,
+      string,
+      Record<string, unknown>,
+    ]
 
+    expect(organizationId).toBe('org-1')
     expect(id).toBe(candidate.id)
     expect(patch).toEqual({
       email: 'new.address@example.com',
@@ -275,7 +285,7 @@ describe('applicants store', () => {
 
     await applicants.flushCandidate(candidate.id)
 
-    expect(mocks.updateApplicant).toHaveBeenCalledExactlyOnceWith(candidate.id, {
+    expect(mocks.updateApplicant).toHaveBeenCalledExactlyOnceWith('org-1', candidate.id, {
       remChannel: 'LinkedIn',
       salaryBand: 'R60k–R80k',
       noticePeriodMonths: 1.5,
@@ -298,7 +308,7 @@ describe('applicants store', () => {
     await applicants.flushCandidate(candidate.id)
 
     expect(mocks.updateApplicant).toHaveBeenCalledTimes(2)
-    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(2, candidate.id, {
+    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(2, 'org-1', candidate.id, {
       phone: '+1 555 010 9999',
     })
   })
@@ -324,7 +334,7 @@ describe('applicants store', () => {
 
     await applicants.flushCandidate(candidate.id)
 
-    expect(mocks.updateApplicant).toHaveBeenCalledExactlyOnceWith(candidate.id, {
+    expect(mocks.updateApplicant).toHaveBeenCalledExactlyOnceWith('org-1', candidate.id, {
       experience: [entry],
     })
     expect(mocks.recordApplicantEditEvent).toHaveBeenCalledExactlyOnceWith(candidate.id)
@@ -384,7 +394,7 @@ describe('applicants store', () => {
     await applicants.flushCandidate(candidate.id)
 
     expect(mocks.recordApplicantEditEvent).toHaveBeenCalledExactlyOnceWith(candidate.id)
-    expect(mocks.fetchApplicantEvents).toHaveBeenCalledWith('b1', candidate.id)
+    expect(mocks.fetchApplicantEvents).toHaveBeenCalledWith('org-1', 'b1', candidate.id)
   })
 
   it('does not record an edit event when the profile is unchanged', async () => {
@@ -410,6 +420,7 @@ describe('applicants store', () => {
     await applicants.moveCandidate(candidate.id, 's2')
 
     expect(mocks.updateApplicant).toHaveBeenCalledExactlyOnceWith(
+      'org-1',
       candidate.id,
       expect.objectContaining({ columnId: 's2', status: 'active' }),
     )
@@ -510,9 +521,15 @@ describe('applicants store', () => {
     await applicants.rejectCandidate(candidate.id)
     await applicants.reopenCandidate(candidate.id)
 
-    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(1, candidate.id, { status: 'hired' })
-    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(2, candidate.id, { status: 'rejected' })
-    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(3, candidate.id, { status: 'active' })
+    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(1, 'org-1', candidate.id, {
+      status: 'hired',
+    })
+    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(2, 'org-1', candidate.id, {
+      status: 'rejected',
+    })
+    expect(mocks.updateApplicant).toHaveBeenNthCalledWith(3, 'org-1', candidate.id, {
+      status: 'active',
+    })
     expect(mocks.recordApplicantEditEvent).not.toHaveBeenCalled()
   })
 
@@ -540,6 +557,7 @@ describe('applicants store', () => {
 
     expect(added).toEqual(created)
     expect(mocks.createApplicant).toHaveBeenCalledWith(
+      'org-1',
       board.id,
       's2',
       expect.objectContaining({ name: 'Liam Price', email: 'liam@example.com' }),
@@ -549,7 +567,7 @@ describe('applicants store', () => {
     const removed = await applicants.deleteApplicant('c2')
 
     expect(removed).toBe(true)
-    expect(mocks.deleteApplicant).toHaveBeenCalledWith('c2')
+    expect(mocks.deleteApplicant).toHaveBeenCalledWith('org-1', 'c2')
     expect(applicants.candidateById('c2')).toBeUndefined()
   })
 
@@ -629,6 +647,7 @@ describe('applicants store', () => {
     })
 
     expect(mocks.createApplicant).toHaveBeenCalledWith(
+      'org-1',
       board.id,
       's2',
       expect.objectContaining({ name: 'Liam Price' }),

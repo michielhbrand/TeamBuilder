@@ -997,6 +997,78 @@ body {
   color: var(--orbital-ink);
 }
 
+.app-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-org-switcher {
+  display: flex;
+  min-width: 0;
+  max-width: 220px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--orbital-line);
+  border-radius: 999px;
+  background: var(--orbital-surface);
+  color: var(--orbital-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-org-switcher:hover,
+.app-org-switcher:focus-visible {
+  background: var(--orbital-accent-soft);
+  color: var(--orbital-accent-text);
+}
+
+.app-org-name {
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-org-role {
+  flex: none;
+  color: var(--orbital-muted);
+  font-family: var(--orbital-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.account-organization-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-organization-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--orbital-line);
+  border-radius: var(--orbital-radius-sm);
+  background: var(--orbital-surface);
+}
+
+.account-organization-row > span {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
 /* Overview */
 
 .text-link {

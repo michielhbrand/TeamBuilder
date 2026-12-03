@@ -7,8 +7,11 @@ import PageHeader from '@/components/PageHeader.vue'
 import { darkThemeName, lightThemeName, persistTheme } from '@/lib/theme'
 import { initials } from '@/lib/pipeline'
 import { useAuthStore } from '@/stores/auth'
+import { useOrganizationsStore } from '@/stores/organizations'
+import type { OrganizationRole } from '@/types/organization'
 
 const auth = useAuthStore()
+const organizations = useOrganizationsStore()
 const router = useRouter()
 
 const theme = useTheme()
@@ -67,6 +70,12 @@ const displayName = computed(() => auth.fullName || auth.user?.email || 'Signed 
 const avatarInitials = computed(() =>
   auth.fullName ? initials(auth.fullName) : (auth.user?.email ?? 'TB').slice(0, 2).toUpperCase(),
 )
+
+const activeOrganization = computed(() => organizations.activeOrganization)
+
+function roleLabel(role: OrganizationRole): string {
+  return role.charAt(0).toUpperCase() + role.slice(1)
+}
 
 async function signOut(): Promise<void> {
   await auth.signOut()
@@ -174,6 +183,47 @@ async function savePassword(): Promise<void> {
             </v-btn>
           </div>
         </form>
+      </section>
+
+      <section class="data-panel" aria-labelledby="organization-title">
+        <div class="data-panel-head account-panel-head">
+          <div>
+            <h2 id="organization-title" class="panel-title">Organization</h2>
+            <p class="account-panel-hint">
+              You can access the hiring workspace for each organization you belong to.
+            </p>
+          </div>
+        </div>
+
+        <div class="data-panel-body account-form">
+          <v-alert v-if="organizations.error" density="compact" type="error">
+            {{ organizations.error }}
+          </v-alert>
+
+          <ul class="account-organization-list">
+            <li
+              v-for="organization in organizations.memberships"
+              :key="organization.id"
+              class="account-organization-row"
+            >
+              <span>
+                <strong>{{ organization.name }}</strong>
+                <span class="meta">{{ roleLabel(organization.role) }}</span>
+              </span>
+              <v-chip
+                v-if="organization.id === activeOrganization?.id"
+                color="primary"
+                size="small"
+                variant="tonal"
+              >
+                Active
+              </v-chip>
+            </li>
+            <li v-if="!organizations.memberships.length" class="account-organization-row">
+              <span>No organization assigned. Ask your administrator.</span>
+            </li>
+          </ul>
+        </div>
       </section>
 
       <section class="data-panel" aria-labelledby="password-title">

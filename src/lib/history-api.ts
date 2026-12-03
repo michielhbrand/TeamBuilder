@@ -60,11 +60,12 @@ export async function fetchAllPages<T>(
   }
 }
 
-export async function fetchHiringMonthly(): Promise<HiringMonth[]> {
+export async function fetchHiringMonthly(organizationId: string): Promise<HiringMonth[]> {
   const rows = await fetchAllPages<HiringMonthRow>((from, to) =>
     supabase
       .from('hiring_monthly')
       .select('month, department, applicants_in, hired, rejected')
+      .eq('organization_id', organizationId)
       .order('month', { ascending: true })
       .order('department', { ascending: true })
       .range(from, to),
@@ -73,11 +74,15 @@ export async function fetchHiringMonthly(): Promise<HiringMonth[]> {
   return rows.map(mapHiringMonth)
 }
 
-export async function fetchHireHistory(now: Date = new Date()): Promise<HireRecord[]> {
+export async function fetchHireHistory(
+  organizationId: string,
+  now: Date = new Date(),
+): Promise<HireRecord[]> {
   const rows = await fetchAllPages<HireRecordRow>((from, to) =>
     supabase
       .from('hire_history')
       .select('applicant_id, department, hired_on, days_to_hire')
+      .eq('organization_id', organizationId)
       .gte('hired_on', historyWindowStart(now))
       .order('hired_on', { ascending: false })
       .order('applicant_id', { ascending: true })

@@ -30,6 +30,7 @@ const ALLOWED_ORIGINS = new Set([
 interface ApplicantRow {
   id: string
   board_id: string
+  organization_id: string
   full_name: string
   email: string
   phone: string
@@ -203,13 +204,10 @@ Deno.serve(async (request) => {
       throw new HttpError(400, 'The analysis fingerprints are invalid.')
     }
 
-    const admin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    })
-    const { data: applicant, error: applicantError } = await admin
+    const { data: applicant, error: applicantError } = await userClient
       .from('applicants')
       .select(
-        'id, board_id, full_name, email, phone, education, experience, skills, boards!inner(name, department)',
+        'id, board_id, organization_id, full_name, email, phone, education, experience, skills, boards!inner(name, department)',
       )
       .eq('id', applicantId)
       .maybeSingle<ApplicantRow>()
@@ -221,6 +219,10 @@ Deno.serve(async (request) => {
     if (!applicant) {
       throw new HttpError(404, 'The applicant could not be found.')
     }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
 
     const educationText = formatCareerEntries(applicant.education)
     const experienceText = formatCareerEntries(applicant.experience)
@@ -274,6 +276,7 @@ Deno.serve(async (request) => {
       if (requirementSetSize(requirementSet) > 0) {
         const { error: setSaveError } = await admin.from('board_requirement_sets').upsert(
           {
+            organization_id: applicant.organization_id,
             board_id: applicant.board_id,
             job_spec_fingerprint: jobSpecFingerprint,
             requirements: requirementSet,
@@ -387,6 +390,7 @@ Deno.serve(async (request) => {
       .from('applicant_fit_analyses')
       .upsert(
         {
+          organization_id: applicant.organization_id,
           board_id: applicant.board_id,
           applicant_id: applicant.id,
           cv_fingerprint: cvFingerprint,
@@ -413,6 +417,7 @@ Deno.serve(async (request) => {
       typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
     const actorName = fullName || user.email?.trim() || 'A teammate'
     const { error: eventError } = await admin.from('applicant_events').insert({
+      organization_id: applicant.organization_id,
       board_id: applicant.board_id,
       applicant_id: applicant.id,
       actor_id: user.id,

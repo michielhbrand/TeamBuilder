@@ -15,11 +15,13 @@ import { extractJobSpecText } from '@/lib/job-spec'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useStorageStore } from '@/stores/storage'
 import type { FitAnalysis } from '@/types/fit'
 
 export const useFitStore = defineStore('fit', () => {
   const boards = useBoardsStore()
+  const organizations = useOrganizationsStore()
   const applicants = useApplicantsStore()
   const activity = useApplicantActivityStore()
   const storage = useStorageStore()
@@ -160,9 +162,10 @@ export const useFitStore = defineStore('fit', () => {
       return analyses.value[applicantId]
     }
 
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(applicantId)
 
-    if (!candidate) {
+    if (!organizationId || !candidate) {
       return undefined
     }
 
@@ -170,7 +173,11 @@ export const useFitStore = defineStore('fit', () => {
     setLoading(applicantId, true)
 
     try {
-      const analysis = await api.fetchApplicantFitAnalysis(candidate.boardId, applicantId)
+      const analysis = await api.fetchApplicantFitAnalysis(
+        organizationId,
+        candidate.boardId,
+        applicantId,
+      )
 
       if (analysis) {
         analyses.value = { ...analyses.value, [applicantId]: analysis }
@@ -193,7 +200,9 @@ export const useFitStore = defineStore('fit', () => {
   }
 
   async function loadBoard(boardId: string): Promise<void> {
-    if (boardLoading.value[boardId]) {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId || boardLoading.value[boardId]) {
       return
     }
 
@@ -201,7 +210,7 @@ export const useFitStore = defineStore('fit', () => {
     boardErrors.value = { ...boardErrors.value, [boardId]: null }
 
     try {
-      const items = await api.fetchBoardFitAnalyses(boardId)
+      const items = await api.fetchBoardFitAnalyses(organizationId, boardId)
       const nextAnalyses = { ...analyses.value }
       const nextLoaded = { ...loaded.value }
 

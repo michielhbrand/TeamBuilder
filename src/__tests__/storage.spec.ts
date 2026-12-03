@@ -46,6 +46,7 @@ vi.mock('@/lib/storage-api', () => ({
 
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useStorageStore } from '@/stores/storage'
 
 function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
@@ -100,6 +101,9 @@ async function initializedStores() {
 describe('storage store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchBoards.mockResolvedValue([makeBoard()])
     mocks.updateApplicant.mockResolvedValue(undefined)
@@ -157,7 +161,7 @@ describe('storage store', () => {
 
     expect(uploaded).toBe(true)
     expect(mocks.uploadApplicantCv).toHaveBeenCalledWith(candidate.id, expect.any(File))
-    expect(mocks.updateApplicant).toHaveBeenCalledWith(candidate.id, {
+    expect(mocks.updateApplicant).toHaveBeenCalledWith('org-1', candidate.id, {
       cvPath: 'c1/cv.pdf',
       cvName: 'cv.pdf',
     })
@@ -179,7 +183,7 @@ describe('storage store', () => {
 
     expect(removed).toBe(true)
     expect(mocks.deleteApplicantCv).toHaveBeenCalledWith('c1/cv.pdf')
-    expect(mocks.updateApplicant).toHaveBeenCalledWith(candidate.id, {
+    expect(mocks.updateApplicant).toHaveBeenCalledWith('org-1', candidate.id, {
       cvPath: null,
       cvName: null,
     })
