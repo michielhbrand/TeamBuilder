@@ -73,8 +73,8 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
   job_spec_path,
   job_spec_name,
   fit_weights,
-  board_columns ( id, board_id, name, position ),
-  applicants (
+  board_columns!board_columns_board_id_fkey ( id, board_id, name, position ),
+  applicants!applicants_board_id_fkey (
     id,
     board_id,
     column_id,
