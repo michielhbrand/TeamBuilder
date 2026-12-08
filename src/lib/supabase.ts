@@ -17,8 +17,7 @@ if (supabasePublishableKey.startsWith('sb_secret_')) {
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
-    // Keep the JWT in the Pinia auth store only; never write it to browser storage.
-    persistSession: false,
+    persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },

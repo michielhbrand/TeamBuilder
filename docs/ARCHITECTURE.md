@@ -77,8 +77,8 @@ rule set; the selected reference is `design/ui-directions.html#orbital`.
 
 1. `src/main.ts` creates the app, installs Pinia, and resolves the auth store.
 2. `auth.initialize()` calls `supabase.auth.getSession()`. The client uses
-   `persistSession: false`, so the JWT lives only in the Pinia store and is never written to
-   local or session storage; a full reload starts a fresh sign-in.
+   `persistSession: true`, so Supabase stores the session in browser storage and a full reload
+   restores the signed-in state instead of starting a fresh sign-in.
 3. The store subscribes to `onAuthStateChange`; token refreshes and sign-out events update
    `session` in place. When the next session is `null`, the auth store resets the
    organizations, boards, applicants, applicant-activity, storage, fit, history, and undo
@@ -234,9 +234,9 @@ their own.
 
 The Supabase client is a singleton in `src/lib/supabase.ts`. It reads
 `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` at module load and refuses to start
-without them. It also rejects a `sb_secret_` key defensively. `persistSession` is disabled so
-Supabase never writes the JWT to browser storage; `autoRefreshToken` keeps the in-memory
-session current while the tab is open.
+without them. It also rejects a `sb_secret_` key defensively. `persistSession` is enabled so
+Supabase keeps the session in browser storage and restores it on reload; `autoRefreshToken`
+keeps the session current while the tab is open.
 
 ## Board data
 
