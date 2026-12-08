@@ -2,6 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      ;(function () {
+        var base = '/TeamBuilder/'
+        var target = new URLSearchParams(window.location.search).get('__tb_path')
+
+        if (target && target.charAt(0) === '/' && target.indexOf(base) === 0) {
+          window.history.replaceState(null, '', target)
+          return
+        }
+
+        var staging = base.replace(/\/$/, '') + '/staging/'
+        var path = window.location.pathname
+        if (path.indexOf(staging) === 0 && path !== staging && path !== staging.slice(0, -1)) {
+          var original = path + window.location.search + window.location.hash
+          window.location.replace(staging + '?__tb_path=' + encodeURIComponent(original))
+        }
+      })()
+    </script>
     <link rel="icon" type="image/svg+xml" href="/TeamBuilder/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
@@ -9,14 +27,14 @@
       content="TeamBuilder is a recruitment platform workspace built with Vue 3, Supabase, and GitHub Pages."
     />
     <title>TeamBuilder | Recruitment platform</title>
-    <script type="module" crossorigin src="/TeamBuilder/assets/index-B4GnePmt.js"></script>
+    <script type="module" crossorigin src="/TeamBuilder/assets/index-wQGlX7Vs.js"></script>
     <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/rolldown-runtime-BCiCTKAo.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/theme-7JfXTh-V.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/useApi-CUWMwLLw-CwUwrnsW.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/layout-ByIAFQp-.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/display-CMwBAFcg.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/goto-DADMcBGa.js">
-    <link rel="stylesheet" crossorigin href="/TeamBuilder/assets/index-CsH6lZVY.css">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/theme-D-Z5zFBN.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/useApi-CUWMwLLw-MDg538QH.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/layout-v0lWdo7U.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/display-C0t4etbo.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/assets/goto-Df8SIJcZ.js">
+    <link rel="stylesheet" crossorigin href="/TeamBuilder/assets/index-5WNaWfXE.css">
   </head>
   <body>
     <div id="app"></div>
