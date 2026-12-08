@@ -635,6 +635,11 @@ call their actions; they do not call Supabase directly.
   `index.html` to `404.html` and writes `.nojekyll`. A direct request to
   `/TeamBuilder/boards` receives the 404 document, which boots Vue Router with the original
   URL and renders the boards page.
+- GitHub Pages only serves the root `404.html`, which is the production build. A deep staging
+  path therefore boots the production app. The inline script in `index.html` detects a staging
+  path and replaces it with the staging root plus a `__tb_path` query; the staging app restores
+  the original path with `history.replaceState` before the module script runs. A reload at
+  `/TeamBuilder/staging/boards` therefore stays on the boards page.
 - The 404 response status is intentional and harmless for this demo. Do not replace the
   fallback with hash routing unless pretty URLs are abandoned.
 
@@ -806,9 +811,10 @@ Function secrets are separate from the Vite build:
 - Pages direct navigation: served through `404.html`; if the fallback is removed, refreshing
   `/TeamBuilder/boards` returns a GitHub 404 page. GitHub Pages serves only the root
   `404.html`, which is the production build, so a deep staging path such as
-  `/TeamBuilder/staging/set-password` opens the production app instead. Staging invite and
-  reset email templates therefore link to `{{ .SiteURL }}` with `token_hash` and `type`, and
-  the app routes to `/set-password` itself.
+  `/TeamBuilder/staging/set-password` first boots the production app; its inline script then
+  forwards to the staging root with `__tb_path` and the staging app restores the path. Staging
+  invite and reset email templates still link to `{{ .SiteURL }}` with `token_hash` and
+  `type`, and the app routes to `/set-password` itself.
 - Renamed repository: production base and Supabase redirect URLs must change together. The
   current base `/TeamBuilder/` assumes the repository is `michielhbrand/TeamBuilder`. Deploy
   only after the repository rename, Pages URL, and Supabase Site URL agree.
