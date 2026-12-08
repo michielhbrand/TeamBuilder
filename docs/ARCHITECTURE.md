@@ -249,7 +249,9 @@ The schema lives in `supabase/migrations/`:
 
 Every tenant table below carries `organization_id`. Client inserts send it, queries filter by
 it, and composite `(organization_id, board_id)` foreign keys keep child rows inside one
-organization.
+organization. Child tables therefore have two foreign keys to `boards`, so PostgREST embeds
+name the original single-column key: `board_columns!board_columns_board_id_fkey`,
+`applicants!applicants_board_id_fkey`, and `boards!applicants_board_id_fkey!inner`.
 
 - `public.boards` — free-text department, name unique per organization and department, open
   positions,

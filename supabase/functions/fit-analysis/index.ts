@@ -8,6 +8,7 @@ import { formatCareerEntries } from './career.ts'
 import { callKilo, HttpError, resolveFreeModel } from './kilo.ts'
 import { buildUserPrompt, PROMPT_VERSION, SYSTEM_PROMPT } from './prompt.ts'
 import { prepareCandidateText, prepareJobSpecText } from './redact.ts'
+import { APPLICANT_BOARD_SELECT } from './selects.ts'
 import {
   buildRequirementExtractionPrompt,
   normalizeStoredRequirementSet,
@@ -206,9 +207,7 @@ Deno.serve(async (request) => {
 
     const { data: applicant, error: applicantError } = await userClient
       .from('applicants')
-      .select(
-        'id, board_id, organization_id, full_name, email, phone, education, experience, skills, boards!inner(name, department)',
-      )
+      .select(APPLICANT_BOARD_SELECT)
       .eq('id', applicantId)
       .maybeSingle<ApplicantRow>()
 

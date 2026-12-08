@@ -107,7 +107,10 @@ npm run build
 - `src/lib/compensation.ts` — notice-period months and rand salary expectations stored as
   cents: parsing, validation, and formatting for the applicant drawer.
 - `src/lib/api-shared.ts` — shared row types, select fragments, and board/applicant/event/note
-  mappers, including applicant `skills` and fit-result normalisation.
+  mappers, including applicant `skills` and fit-result normalisation. Board embeds name the
+  single-column foreign keys (`board_columns!board_columns_board_id_fkey`,
+  `applicants!applicants_board_id_fkey`) because the organization composite keys also link
+  those tables to `boards`.
 - `src/lib/boards-api.ts` — Supabase reads and writes for boards and stages.
 - `src/lib/applicants-api.ts` — Supabase create, update, and delete for applicants, including
   structured `skills` on create.
