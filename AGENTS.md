@@ -8,7 +8,7 @@ deployment, or UI behavior.
 
 TeamBuilder is a Vue 3 + Supabase recruitment platform workspace. It is hosted on GitHub Pages
 and exists to demonstrate a login screen, admin invitations that let users choose a
-password, in-memory sessions, a protected hiring portal, and sign-out. The portal has a
+password, persisted sessions, a protected hiring portal, and sign-out. The portal has a
 hiring dashboard overview (live board numbers plus quarterly hiring trends kept in a small
 history) with an Excel export, role boards grouped by department, a stage-column pipeline for
 each role, a consent-gated CV analysis that lists similarities and gaps, an applicant audit trail, and an account page. Boards,
@@ -85,11 +85,20 @@ npm run build
 - `src/lib/supabase.ts` — the only Supabase client instance.
 - `src/lib/auth-link.ts` — reads invite/recovery link parameters before Supabase consumes
   the URL.
+- `src/types/organization.ts` — `Organization` and `OrganizationRole` (`owner`, `admin`,
+  `member`).
+- `src/lib/organizations-api.ts` — reads the signed-in user's memberships with their joined
+  organizations.
+- `src/stores/organizations.ts` — memberships, the active organization id (persisted under
+  `teambuilder.activeOrganizationId`), initialization, refresh, switching, and reset.
+- `src/lib/reset-workspace.ts` — `resetDataStores()` and `resetWorkspace()` for sign-out and
+  organization switches; the auth store uses it.
 - `src/stores/auth.ts` — owns session state, initialization, sign-in, full-name capture,
   actor-name derivation, password setup, sign-out, and dependent-store resets when the
-  session becomes `null`.
+  session becomes `null` (through `resetWorkspace`).
 - `src/types/pipeline.ts` — board, stage, applicant, applicant event, and summary types.
-- `src/types/fit.ts` — applicant CV/job-spec analysis types.
+- `src/types/fit.ts` — applicant CV/job-spec analysis types and the per-board `FitWeights`
+  shape.
 - `src/types/history.ts` — `HiringMonth` and `HireRecord`, the camel-cased rows of the history
   tables.
 - `src/lib/career.ts` — structured education/work entries: normalising, serialising, month and
@@ -98,7 +107,10 @@ npm run build
 - `src/lib/compensation.ts` — notice-period months and rand salary expectations stored as
   cents: parsing, validation, and formatting for the applicant drawer.
 - `src/lib/api-shared.ts` — shared row types, select fragments, and board/applicant/event/note
-  mappers, including applicant `skills` and fit-result normalisation.
+  mappers, including applicant `skills` and fit-result normalisation. Board embeds name the
+  single-column foreign keys (`board_columns!board_columns_board_id_fkey`,
+  `applicants!applicants_board_id_fkey`) because the organization composite keys also link
+  those tables to `boards`.
 - `src/lib/boards-api.ts` — Supabase reads and writes for boards and stages.
 - `src/lib/applicants-api.ts` — Supabase create, update, and delete for applicants, including
   structured `skills` on create.
@@ -114,6 +126,10 @@ npm run build
   minimum misses, recommended penalty, recommended misses, skills penalty, skills misses, then
   name. A penalty is one per miss plus half per partial match; only complete analyses with at
   least one requirement rank.
+- `src/lib/fit-compare.ts` — pure board-level Candidate Comparison: default weights (50 / 30 /
+  20), weight parsing and adjacent-counter slider rebalancing, met-share per group, the Default
+  group-priority order with a minimum gate, the Custom weights order without a gate, and the
+  comparison ordering. It also keeps stale and excluded rows last with their reason.
 - `src/lib/history-api.ts` — select-only reads of `public.hiring_monthly` and
   `public.hire_history` with their row mappers. Both fetchers page through `fetchAllPages` in
   1000-row `.range()` pages (the API caps a response at 1000 rows), and `fetchHireHistory` only
@@ -154,7 +170,8 @@ npm run build
 - `src/lib/use-media-query.ts` — `useMediaQuery(query)` composable returning a reactive
   `matchMedia` result that removes its listener when the scope stops.
 - `src/stores/boards.ts` — persisted board and stage state, derived `groups` / `orderedBoards`,
-  board actions, and the focus/visibility refresh used to keep the shared workspace current.
+  board actions (including the pessimistic `fit_weights` save), and the focus/visibility
+  refresh used to keep the organization workspace current.
 - `src/stores/applicants.ts` — applicant lookup, applicant CRUD, moves, status changes,
   dirty-field debounced autosave, and edit snapshots.
 - `src/stores/applicant-activity.ts` — applicant events and notes with per-applicant loading
@@ -173,11 +190,18 @@ npm run build
 - `src/components/UndoToast.vue` — bottom-left status toast with an Undo action, mounted once
   in `AppShell.vue`.
 - `supabase/migrations/` — Postgres tables, RLS policies, indexes, and board RPC functions.
+- `supabase/migrations/20261203000000_organizations.sql` — organizations and memberships,
+  the `is_org_member` / `is_org_admin` helpers, `organization_id` backfill and composite
+  foreign keys, organization-scoped RLS and storage policies, immutable organization ids, and
+  organization-aware `create_board` / `bump_hiring_month` / history functions.
 - `supabase/migrations/20261115000000_hiring_history.sql` — `public.hiring_monthly`,
   `public.hire_history`, the `applicants_record_history` trigger and its security-definer
   functions, and the backfill from live data.
 - `supabase/migrations/20261121000000_board_requirements_and_skills.sql` —
   `public.applicants.skills`, `public.board_requirement_sets`, its RLS policy, and grants.
+- `supabase/migrations/20261127000000_board_fit_weights.sql` — `public.boards.fit_weights`
+  (jsonb, default 50 / 30 / 20) with a shape and 100% sum check. Authenticated users update it
+  through the existing board update policy.
 - `supabase/functions/fit-analysis/` — authenticated Edge Function that extracts and caches
   job-spec requirements (`requirements.ts`), assesses every requirement (`assess.ts`), redacts
   CV fields, calls the free Kilo model, validates the result, and upserts the shared analysis.
@@ -187,7 +211,8 @@ npm run build
   what the browser extracts.
 - `supabase/functions/.env.example` — placeholders for server-side function secrets.
 - `src/router/index.ts` — routes and the auth guard.
-- `src/components/AppShell.vue` — top-bar navigation and shared layout for protected pages.
+- `src/components/AppShell.vue` — top-bar navigation, organization switcher, and shared layout
+  for protected pages.
 - `src/components/AuthShell.vue` — shared Orbital layout for login and password setup.
 - `src/components/FullNameDialog.vue` — blocking full-name capture for signed-in users whose
   profile has no name yet.
@@ -203,10 +228,10 @@ npm run build
 - `src/components/BoardSwitcher.vue` — "Switch role" button (with a `/` hint) beside the board
   title that opens a searchable menu for switching between role boards.
 - `src/components/BoardColumn.vue` — one pipeline stage column with a name and count pill,
-  passing any stage fit ranks to its cards.
+  ordered by time in stage (longest first), forwarding fit-refresh requests.
 - `src/components/CandidateCard.vue` — quiet applicant card (avatar, name button, role, star,
-  "N days in stage", optional fit badge) with a hover/focus tools tray: move back, move
-  forward, and an overflow menu (Open profile, Move to..., Hire, Reject).
+  "N days in stage", optional Min/Rec counts, stale flag with refresh) with a hover/focus tools
+  tray: move back, move forward, and an overflow menu (Open profile, Move to..., Hire, Reject).
 - `src/components/StageTabs.vue` — `role="tablist"` stage pills with counts; the phone (up to
   720px) board shows one stage at a time.
 - `src/components/ApplicantDrawer.vue` — right-side applicant profile: header (avatar, name,
@@ -227,6 +252,15 @@ npm run build
   legend), **Gaps only** switch, and collapsible requirement groups; `FitStatusGlyph.vue` draws
   the met / partly met / not shown shapes. `src/lib/fit-view.ts` holds the status wording and
   verdict headline. A missing minimum is the only danger-colored requirement.
+- `src/components/FitComparisonPanel.vue` — the board's collapsible **Candidate Comparison**
+  band (UI title "Applicant comparison"; the copy guard rejects "Candidate Comparison" in
+  components), including the Custom weights slider dialog with its `updated_at` conflict warning and
+  the phone full-screen sheet.
+- `src/components/FitComparisonContent.vue` — comparison toolbar (group toggles, Default /
+  Custom weights), legend, empty states, stale/excluded notes, and refresh forwarding.
+- `src/components/FitComparisonChart.vue` — grouped met-share bars per active applicant, shared
+  0–100% axis, stale and greyed excluded rows with refresh buttons, tooltips, and a visually
+  hidden data table.
 - `src/components/FitConsentDialog.vue` — per-analysis consent dialog for sending redacted CV
   and skills data to the hosted model.
 - `src/components/ResyncCvDialog.vue` — after a CV replacement, asks whether to re-sync
@@ -260,15 +294,18 @@ npm run build
 - `src/views/ForgotPasswordView.vue` — password reset request at `/forgot-password`; shows the
   same confirmation whether or not the account exists and throttles resend for 30 seconds.
 - `src/views/SetPasswordView.vue` — invite and password update form.
+- `src/views/NoOrganizationView.vue` — signed-in users with no membership: explains the state,
+  can check again, and can sign out.
 - `src/views/OverviewView.vue` — post-login hiring dashboard: department chips (filter every
   widget), six KPIs, needs attention and latest activity, roles by deadline, "Hiring over time"
   and "How long hires take" (history, with a last-4-quarters / all-on-record range), and a "One
   board in focus" section with a board picker for stage-level charts.
 - `src/views/BoardsView.vue` — all role boards grouped by department.
 - `src/views/BoardView.vue` — stage-column pipeline for one role: `PageHeader` with
-  breadcrumb, switch-role button, meta chips, Job spec, Add applicant, and a Board menu; stage
-  tabs at 720px and below; and a collapsible closed-applicants summary row. Includes optional
-  **Rank by CV fit** toggle to sort each stage by fit ranking.
+  breadcrumb, switch-role button, meta chips, Job spec, Add applicant, and a Board menu; a
+  collapsible Candidate Comparison band; stage tabs at 720px and below; and a collapsible
+  closed-applicants summary row. Each stage is ordered by time in stage, longest first, with no
+  fit rank; the comparison chart is the primary rank indicator.
 - `src/views/AccountView.vue` — protected session, identity, full-name editing, and password
   reset.
 - `src/styles/orbital.css` — locked design tokens, layout primitives, board styling, and
@@ -316,15 +353,30 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   and only its name button, star, and tray buttons are focusable. The tools tray must stay
   keyboard reachable (`:focus-within`) and always visible at `1024px` and below. Time in stage
   is plain muted text; never color it by age.
-- The shared workspace refreshes on window focus and when the tab becomes visible. A refresh
+- The organization workspace refreshes on window focus and when the tab becomes visible. A refresh
   merges remote boards and applicants in place and preserves dirty local profile fields, so
   another user's move or edit appears without a full page reload.
 - Keep Supabase queries and row/domain mapping in the split API modules under `src/lib/`
   (`boards-api.ts`, `applicants-api.ts`, `activity-api.ts`, `storage-api.ts`, and
   `fit-api.ts`), sharing row mappers through `api-shared.ts`. Board data is persisted in the
   tables created by `supabase/migrations/`.
-- Every signed-in user shares the same workspace. RLS policies allow the `authenticated`
-  role only; do not grant board access to `anon`.
+- Data is scoped to an organization. Every signed-in user can belong to one or more
+  organizations and switches the active one in `AppShell`; all data stores read
+  `useOrganizationsStore().activeOrganizationId` and must pass it to their API queries.
+  Switching organizations resets dependent stores and reloads the workspace. Users with no
+  membership are routed to `/no-organization`. RLS policies allow the `authenticated` role
+  and check `public.is_org_member(organization_id)`; do not grant board access to `anon`.
+- Organizations and memberships are administered in Supabase (dashboard or service role).
+  There is no in-app member management. Only the service role may write
+  `public.organizations` or `public.organization_members`; signed-in users can read their own
+  memberships and organizations. Roles are `owner`, `admin`, and `member`; all members may
+  read and write the organization's hiring data.
+- Every tenant table carries `organization_id`; client inserts send it explicitly, every
+  query filters by it, and composite foreign keys `(organization_id, board_id)` prevent
+  cross-organization child rows. A trigger makes `organization_id` immutable after insert.
+- Storage object paths stay `<applicant-id>/cv.pdf` and `<board-id>/job-spec.pdf`; storage
+  policies resolve membership from those ids through `can_access_cv_object` and
+  `can_access_job_spec_object`. Keep existing paths so those helpers keep working.
 - Deleting a board cascades to its stages, applicants, events, notes, and fit analyses.
   Deleting an applicant is permanent and also deletes its events, notes, and fit analysis.
   Deleting a stage reassigns its applicants to the first stage, which cannot be deleted or
@@ -418,11 +470,14 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   `https://michielhbrand.github.io/TeamBuilder/staging/`. Invitation emails build their
   links from these. If either points at `localhost:3000`, recipients cannot accept invites.
 - Do not remove the `404.html` fallback; it is what makes `/TeamBuilder/boards` work on a
-  hard refresh. Direct deep links to staging paths (e.g. `/TeamBuilder/staging/boards`) will
-  fall back to the production `404.html`; this is an inherent GitHub Pages limitation for
-  subfolder deployments. For that reason the staging invite and reset email templates must
-  link to the site root (`{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=invite`, and
-  `type=recovery` for reset), never to `/set-password`; the app routes to `/set-password` itself.
+  hard refresh. GitHub Pages still serves only the root `404.html` (the production build) for
+  deep staging paths such as `/TeamBuilder/staging/boards`. The inline script in `index.html`
+  detects that path, forwards to the staging root with `__tb_path`, and the staging app restores
+  the original path before it boots, so the reload stays on the same page. Keep that script in
+  `index.html`; it is copied into `404.html` by `scripts/postbuild.mjs`. The staging invite and
+  reset email templates must still link to the site root
+  (`{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=invite`, and `type=recovery` for reset),
+  never to `/set-password`; the app routes to `/set-password` itself.
 - `.github/workflows/deploy.yml` is the production deploy path. `.github/workflows/deploy-staging.yml`
   is the staging deploy path. Both use `contents: write` and `JamesIves/github-pages-deploy-action`.
   Both workflows push database migrations before deploying, set Kilo secrets, and deploy
@@ -468,6 +523,10 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   gender, age, or other sensitive personal fields. Consent is required for every analysis,
   including re-evaluation, and the UI must state that Kilo may log or train on free-tier
   requests.
+- The `fit-analysis` Edge Function loads the applicant through the caller's JWT/RLS client
+  before any service-role read or write, so an applicant outside the caller's organizations
+  returns 404. It stamps the applicant's `organization_id` on requirement sets, analyses, and
+  events.
 - Fit results are stored in `public.applicant_fit_analyses`, one row per applicant, scoped by
   the composite `(board_id, applicant_id)` foreign key. Authenticated users may select;
   only the Edge Function with the service role may insert or update. Validate the model JSON
@@ -489,10 +548,23 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   `public.board_requirement_sets`. This ensures every candidate is assessed against identical
   requirement wording. Generic headings like "Requirements" or "Qualifications" count as
   minimum requirements only when no explicit minimum section exists.
-- Only complete fit analyses with at least one requirement are ranked. Ranking is lexicographic
-  ascending by minimum penalty (one per miss, half per partial), minimum misses, recommended
-  penalty, recommended misses, skills penalty, skills misses, then name. This means any
-  candidate with zero minimum misses ranks above all candidates with a minimum miss.
+- Only complete fit analyses with at least one requirement are ranked by the shared fit key.
+  Ranking is lexicographic ascending by minimum penalty (one per miss, half per partial),
+  minimum misses, recommended penalty, recommended misses, skills penalty, skills misses, then
+  name. This key still powers the drawer verdict; stage columns no longer sort by it.
+- The board's Candidate Comparison is the primary rank indicator. It includes all active
+  applicants on the board and uses a met-share of `(full + 0.5 × partial) / total` per group.
+  **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares; it
+  shows positions instead of a combined score. **Custom weights** uses saved per-board
+  percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted total. Group
+  chips remove a group from the chart and the ordering; the Default gate still applies when
+  Minimum is hidden. Stale analyses stay in the order with a Stale flag and refresh action;
+  active applicants without a complete analysis are shown last with greyed bars, a reason, and
+  a refresh action. Refreshing from a card or chart opens `FitConsentDialog` in place. The
+  Custom weights dialog uses horizontal sliders that move the adjacent counter first and spill
+  into the third when it reaches zero; it shows `boards.updated_at` and warns about conflicts.
+  Weight changes persist on `public.boards.fit_weights` and reorder the chart only. Stage columns
+  are ordered by time in stage, longest first. Documented gaps live in `docs/FIT_COMPARISON.md`.
 - Replacing an applicant's CV opens a `ResyncCvDialog` asking whether to re-sync education,
   experience, and skills from the new CV or keep the existing profile details.
 - Do not add LinkedIn or other third-party profile scraping. LinkedIn blocks automated
@@ -506,11 +578,13 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   write policies for the intended roles, explicitly grant table privileges to `authenticated`,
   and revoke them from `anon`. RLS does not replace table grants. Do not expose board data to
   `anon`.
-- Hiring history uses `public.hiring_monthly` (`month` as the first day of the month,
-  `department`, `applicants_in`, `hired`, `rejected`; primary key `(month, department)`) and
-  `public.hire_history` (`applicant_id` as an opaque primary key, `department`, `hired_on`,
-  `days_to_hire`). Neither table has foreign keys or personal data, so deleting boards or
-  applicants never touches them. RLS gives `authenticated` select only; `anon` has nothing and
+- Hiring history uses `public.hiring_monthly` (`organization_id`, `month` as the first day of
+  the month, `department`, `applicants_in`, `hired`, `rejected`; primary key
+  `(organization_id, month, department)`) and
+  `public.hire_history` (`organization_id`, `applicant_id` as an opaque primary key,
+  `department`, `hired_on`, `days_to_hire`). Both carry `organization_id` but have no board or
+  applicant foreign keys and no personal data, so deleting boards or applicants never touches
+  them. RLS gives `authenticated` select for their organization only; `anon` has nothing and
   clients cannot insert, update, or delete. The `applicants_record_history` trigger
   (`after insert or update` on `public.applicants`) maintains them through security-definer
   functions with execute revoked from everyone, in the same transaction as the applicant

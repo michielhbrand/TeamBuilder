@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/history-api', () => mocks)
 
 import { useHistoryStore } from '@/stores/history'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 const month: HiringMonth = {
   month: '2026-10-01',
@@ -29,6 +30,9 @@ const hire: HireRecord = {
 describe('history store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchHiringMonthly.mockResolvedValue([month])
     mocks.fetchHireHistory.mockResolvedValue([hire])

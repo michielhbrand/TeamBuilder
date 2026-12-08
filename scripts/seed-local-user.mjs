@@ -58,6 +58,7 @@ if (!status.API_URL || !status.SERVICE_ROLE_KEY) {
 }
 
 const headers = authHeaders(status.SERVICE_ROLE_KEY)
+const DEFAULT_ORGANIZATION_ID = '00000000-0000-4000-8000-000000000001'
 
 try {
   const listResponse = await fetch(`${status.API_URL}/auth/v1/admin/users?page=1&per_page=1000`, {
@@ -91,6 +92,35 @@ try {
 
   if (!response.ok) {
     throw new Error(`could not ${existing ? 'update' : 'create'} the user (${response.status})`)
+  }
+
+  const user = await response.json()
+  const userId = user.id ?? existing?.id
+
+  if (!userId) {
+    throw new Error('the user was saved but its id was not returned')
+  }
+
+  const membershipResponse = await fetch(
+    `${status.API_URL}/rest/v1/organization_members?on_conflict=organization_id,user_id`,
+    {
+      method: 'POST',
+      headers: {
+        ...headers,
+        Prefer: 'resolution=ignore-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        organization_id: DEFAULT_ORGANIZATION_ID,
+        user_id: userId,
+        role: 'owner',
+      }),
+    },
+  )
+
+  if (!membershipResponse.ok) {
+    throw new Error(
+      `could not assign the user to the default organization (${membershipResponse.status})`,
+    )
   }
 
   console.log(`Local user ready: ${email}`)

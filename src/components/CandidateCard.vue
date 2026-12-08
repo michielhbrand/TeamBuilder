@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useApplicantsStore } from '@/stores/applicants'
+import { useFitStore } from '@/stores/fit'
 import {
   applicantActions,
   daysInStep as getDaysInStep,
   initials as getInitials,
 } from '@/lib/pipeline'
-import type { FitRankEntry } from '@/lib/fit-rank'
 import type { Board, Candidate, PipelineStep } from '@/types/pipeline'
 
 const props = defineProps<{
   board: Board
   candidate: Candidate
-  fitRank?: FitRankEntry
   dragging?: boolean
   settling?: boolean
 }>()
@@ -21,9 +20,11 @@ const emit = defineEmits<{
   'drag-start': [candidate: Candidate]
   'drag-end': []
   'open-profile': [candidate: Candidate]
+  'refresh-fit': [applicantId: string]
 }>()
 
 const store = useApplicantsStore()
+const fit = useFitStore()
 const menuOpen = ref(false)
 const choosingStage = ref(false)
 const menuList = ref<{ $el: HTMLElement } | null>(null)
@@ -48,31 +49,44 @@ const daysLabel = computed(() => {
   return `${days} ${days === 1 ? 'day' : 'days'} in stage`
 })
 
-const fitLabel = computed(() => {
-  const rank = props.fitRank
+const fitSummary = computed(() => fit.summaryFor(props.candidate.id))
+const fitStale = computed(() => fit.isStaleFor(props.candidate.id))
+const fitAnalyzing = computed(() => fit.isAnalyzingFor(props.candidate.id))
+const hasFitCounts = computed(() => {
+  const summary = fitSummary.value
 
-  if (!rank) {
+  return Boolean(
+    summary && (summary.minimum.total || summary.recommended.total || summary.minimum.none),
+  )
+})
+
+const fitLabel = computed(() => {
+  const summary = fitSummary.value
+
+  if (!summary) {
     return ''
   }
 
-  const parts = [`Rank ${rank.rank}`]
+  const parts: string[] = []
 
-  if (rank.summary.minimum.total) {
-    parts.push(`minimum ${rank.summary.minimum.full} of ${rank.summary.minimum.total} fully met`)
+  if (summary.minimum.total) {
+    parts.push(`minimum ${summary.minimum.full} of ${summary.minimum.total} fully met`)
   }
 
-  if (rank.summary.recommended.total) {
-    parts.push(
-      `recommended ${rank.summary.recommended.full} of ${rank.summary.recommended.total} fully met`,
-    )
+  if (summary.recommended.total) {
+    parts.push(`recommended ${summary.recommended.full} of ${summary.recommended.total} fully met`)
   }
 
-  if (rank.summary.minimum.none) {
-    parts.push(`${rank.summary.minimum.none} minimum not met`)
+  if (summary.minimum.none) {
+    parts.push(`${summary.minimum.none} minimum not met`)
   }
 
   return parts.join(', ')
 })
+
+function refreshFit(): void {
+  emit('refresh-fit', props.candidate.id)
+}
 
 watch(menuOpen, (open) => {
   if (!open) {
@@ -182,20 +196,35 @@ function onDragEnd(): void {
       />
     </div>
 
-    <p v-if="fitRank" class="candidate-fit" :aria-label="fitLabel">
-      <span class="candidate-fit__rank">#{{ fitRank.rank }}</span>
-      <span v-if="fitRank.summary.minimum.total" class="candidate-fit__item">
-        Min {{ fitRank.summary.minimum.full }}/{{ fitRank.summary.minimum.total }}
+    <p v-if="hasFitCounts" class="candidate-fit" :aria-label="fitLabel">
+      <span v-if="fitSummary?.minimum.total" class="candidate-fit__item">
+        Min {{ fitSummary?.minimum.full }}/{{ fitSummary?.minimum.total }}
       </span>
-      <span v-if="fitRank.summary.recommended.total" class="candidate-fit__item">
-        Rec {{ fitRank.summary.recommended.full }}/{{ fitRank.summary.recommended.total }}
+      <span v-if="fitSummary?.recommended.total" class="candidate-fit__item">
+        Rec {{ fitSummary?.recommended.full }}/{{ fitSummary?.recommended.total }}
       </span>
       <v-icon
-        v-if="fitRank.summary.minimum.none"
+        v-if="fitSummary?.minimum.none"
         class="candidate-fit__warning"
         icon="mdi-alert-circle-outline"
         size="15"
         aria-hidden="true"
+      />
+    </p>
+
+    <p v-if="fitStale" class="candidate-stale">
+      <span class="candidate-stale__flag">
+        <v-icon icon="mdi-alert-circle-outline" size="15" aria-hidden="true" />
+        Analysis stale
+      </span>
+      <v-btn
+        class="candidate-stale__refresh"
+        icon="mdi-refresh"
+        variant="text"
+        size="x-small"
+        :loading="fitAnalyzing"
+        :aria-label="`Refresh analysis for ${candidate.name}`"
+        @click.stop="refreshFit"
       />
     </p>
 

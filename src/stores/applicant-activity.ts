@@ -4,11 +4,13 @@ import * as api from '@/lib/activity-api'
 import { errorMessage } from '@/lib/store-errors'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useAuthStore } from '@/stores/auth'
+import { useOrganizationsStore } from '@/stores/organizations'
 import type { ApplicantEvent, ApplicantNote } from '@/types/pipeline'
 
 export const useApplicantActivityStore = defineStore('applicant-activity', () => {
   const applicants = useApplicantsStore()
   const auth = useAuthStore()
+  const organizations = useOrganizationsStore()
   const error = ref<string | null>(null)
   const applicantEvents = ref<Record<string, ApplicantEvent[]>>({})
   const applicantEventsLoading = ref<Record<string, boolean>>({})
@@ -73,16 +75,17 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
   }
 
   async function loadEvents(candidateId: string): Promise<void> {
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(candidateId)
 
-    if (!candidate) {
+    if (!organizationId || !candidate) {
       return
     }
 
     setEventsLoading(candidateId, true)
 
     try {
-      const events = await api.fetchApplicantEvents(candidate.boardId, candidateId)
+      const events = await api.fetchApplicantEvents(organizationId, candidate.boardId, candidateId)
       applicantEvents.value = { ...applicantEvents.value, [candidateId]: events }
     } catch (caught) {
       error.value = errorMessage(caught)
@@ -92,16 +95,17 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
   }
 
   async function loadNotes(candidateId: string): Promise<void> {
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(candidateId)
 
-    if (!candidate) {
+    if (!organizationId || !candidate) {
       return
     }
 
     setNotesLoading(candidateId, true)
 
     try {
-      const notes = await api.fetchApplicantNotes(candidate.boardId, candidateId)
+      const notes = await api.fetchApplicantNotes(organizationId, candidate.boardId, candidateId)
       applicantNotes.value = { ...applicantNotes.value, [candidateId]: notes }
     } catch (caught) {
       error.value = errorMessage(caught)
@@ -111,8 +115,16 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
   }
 
   async function loadRecent(limit = 30): Promise<void> {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId) {
+      recent.value = []
+      recentLoaded.value = true
+      return
+    }
+
     try {
-      recent.value = await api.fetchRecentEvents(limit)
+      recent.value = await api.fetchRecentEvents(organizationId, limit)
       recentError.value = null
       recentLoaded.value = true
     } catch (caught) {
@@ -122,15 +134,16 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
 
   async function addNote(candidateId: string, body: string): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(candidateId)
     const trimmed = body.trim()
 
-    if (!candidate || !trimmed) {
+    if (!organizationId || !candidate || !trimmed) {
       return false
     }
 
     try {
-      const note = await api.createApplicantNote({
+      const note = await api.createApplicantNote(organizationId, {
         boardId: candidate.boardId,
         applicantId: candidateId,
         authorName: auth.actorName,

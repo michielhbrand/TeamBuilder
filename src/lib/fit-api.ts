@@ -3,12 +3,14 @@ import { FIT_ANALYSIS_SELECT, fail, mapFitAnalysis } from '@/lib/api-shared'
 import type { FitAnalysis, FitAnalysisRow, FitAnalyzeInput } from '@/types/fit'
 
 export async function fetchApplicantFitAnalysis(
+  organizationId: string,
   boardId: string,
   applicantId: string,
 ): Promise<FitAnalysis | undefined> {
   const { data, error } = await supabase
     .from('applicant_fit_analyses')
     .select(FIT_ANALYSIS_SELECT)
+    .eq('organization_id', organizationId)
     .eq('board_id', boardId)
     .eq('applicant_id', applicantId)
     .maybeSingle()
@@ -18,10 +20,14 @@ export async function fetchApplicantFitAnalysis(
   return data ? mapFitAnalysis(data as unknown as FitAnalysisRow) : undefined
 }
 
-export async function fetchBoardFitAnalyses(boardId: string): Promise<FitAnalysis[]> {
+export async function fetchBoardFitAnalyses(
+  organizationId: string,
+  boardId: string,
+): Promise<FitAnalysis[]> {
   const { data, error } = await supabase
     .from('applicant_fit_analyses')
     .select(FIT_ANALYSIS_SELECT)
+    .eq('organization_id', organizationId)
     .eq('board_id', boardId)
 
   fail(error)

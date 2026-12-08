@@ -28,31 +28,32 @@ scale, Orbital can read as a generic SaaS theme. Use the motif and the tokens de
 
 ## Source of truth
 
-| Concern             | File                                                                                         |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| CSS tokens          | `src/styles/orbital.css`                                                                     |
-| Vuetify themes      | `src/plugins/vuetify.ts`                                                                     |
-| Fonts               | `src/main.ts` and `package.json`                                                             |
-| Brand lockup        | `src/components/BrandMark.vue`                                                               |
-| Auth page shell     | `src/components/AuthShell.vue`                                                               |
-| App page shell      | `src/components/AppShell.vue`                                                                |
-| Board list          | `src/components/BoardList.vue`                                                               |
-| Board switcher      | `src/components/BoardSwitcher.vue`                                                           |
-| Board column        | `src/components/BoardColumn.vue`                                                             |
-| Candidate card      | `src/components/CandidateCard.vue`                                                           |
-| Stage tabs          | `src/components/StageTabs.vue`                                                               |
-| Applicant drawer    | `src/components/ApplicantDrawer.vue`                                                         |
-| Drawer stage bar    | `src/components/ApplicantStageBar.vue`                                                       |
-| Job spec dialog     | `src/components/JobSpecDialog.vue`                                                           |
-| Confirmation dialog | `src/components/ConfirmDialog.vue`                                                           |
-| Progress bar        | `src/components/PipelineBar.vue`                                                             |
-| Overview shells     | `src/components/Overview{Panel,Kpi,SourceTag}.vue`                                           |
-| Overview charts     | `QuarterChart.vue`, `HireTimeChart.vue`, `PipelineLine.vue`, `StageBars.vue`, `FlowRows.vue` |
-| Overview lists      | `AttentionList.vue`, `ActivityFeed.vue`, `RoleDeadlineTable.vue`                             |
-| Chart tooltip       | `src/components/ChartTooltip.vue`                                                            |
-| Theme toggle        | `src/components/ThemeToggle.vue`                                                             |
-| Visual exploration  | `design/ui-directions.html`                                                                  |
-| Board concept       | `design/hiring-pipeline-step-columns.html`                                                   |
+| Concern              | File                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| CSS tokens           | `src/styles/orbital.css`                                                                     |
+| Vuetify themes       | `src/plugins/vuetify.ts`                                                                     |
+| Fonts                | `src/main.ts` and `package.json`                                                             |
+| Brand lockup         | `src/components/BrandMark.vue`                                                               |
+| Auth page shell      | `src/components/AuthShell.vue`                                                               |
+| App page shell       | `src/components/AppShell.vue`                                                                |
+| Board list           | `src/components/BoardList.vue`                                                               |
+| Board switcher       | `src/components/BoardSwitcher.vue`                                                           |
+| Board column         | `src/components/BoardColumn.vue`                                                             |
+| Candidate card       | `src/components/CandidateCard.vue`                                                           |
+| Stage tabs           | `src/components/StageTabs.vue`                                                               |
+| Applicant drawer     | `src/components/ApplicantDrawer.vue`                                                         |
+| Drawer stage bar     | `src/components/ApplicantStageBar.vue`                                                       |
+| Job spec dialog      | `src/components/JobSpecDialog.vue`                                                           |
+| Confirmation dialog  | `src/components/ConfirmDialog.vue`                                                           |
+| Progress bar         | `src/components/PipelineBar.vue`                                                             |
+| Overview shells      | `src/components/Overview{Panel,Kpi,SourceTag}.vue`                                           |
+| Overview charts      | `QuarterChart.vue`, `HireTimeChart.vue`, `PipelineLine.vue`, `StageBars.vue`, `FlowRows.vue` |
+| Overview lists       | `AttentionList.vue`, `ActivityFeed.vue`, `RoleDeadlineTable.vue`                             |
+| Chart tooltip        | `src/components/ChartTooltip.vue`                                                            |
+| Applicant comparison | `FitComparison{Panel,Content,Chart}.vue`                                                     |
+| Theme toggle         | `src/components/ThemeToggle.vue`                                                             |
+| Visual exploration   | `design/ui-directions.html`                                                                  |
+| Board concept        | `design/hiring-pipeline-step-columns.html`                                                   |
 
 The prototype is a reference, not an application dependency. Production styling lives in the
 files above. Change the tokens there first; do not copy one-off hex values into views.
@@ -324,7 +325,9 @@ that prototype's palette, gradients, or Bricolage/Hanken fonts.
   text and strokes use tokens. Every mark has a hover tooltip through the shared `ChartTooltip`.
   The SVG charts have `role="img"` and a summary `aria-label`, plus a visually hidden data table
   (`.sr-only`) where they plot data; `StageBars` and `FlowRows` are accessible lists and buttons
-  with `sr-only` text. Meaning is also in visible labels, never color alone.
+  with `sr-only` text. Meaning is also in visible labels, never color alone. The board Candidate
+  Comparison uses grouped CSS bars with a shared 0–100% axis, a visible scrollbar for overflow,
+  hover tooltips, and an `sr-only` table; its bars are also clickable applicant buttons.
 - Color roles: accent is work in progress (applicants in, active), signal is hired or filled
   positions, `--orbital-line-input` is rejected, and danger is only for a deadline that has
   passed. Never color by time in stage. The current quarter is marked partial with an asterisk.
@@ -585,20 +588,81 @@ class. Keep the rules attached to the field.
   (or the analysis uses the earlier format, schema version below 3), a hairline `fit-note`
   explains it and **Similarities and gaps** becomes the main content under "How the CV compares
   with the job spec". Do not add a composite score, percentage, verdict pill, or confidence
-  label; the counts and bars are facts, not a rating.
+  label to the drawer verdict; the counts and bars are facts, not a rating. The separate
+  board-level Applicant comparison is the only place a weighted fit value is allowed.
 - Similarities use the signal marker and gaps use the danger marker. Color is never the only
   cue because the section labels carry the meaning.
-- On the board, an optional **Rank by CV fit** toggle (outlined when off, flat accent when
-  on) sorts each stage by the shared ranking. Ranked cards show a compact mono badge such as
-  `#2 · Min 4/5 · Rec 2/3`; a danger icon appears when a minimum requirement is not met. Leave
-  the toggle off by default and never hide the applicant's stage or move candidates between
-  stages for ranking.
+- On the board, each stage is ordered by time in stage, longest first, with no fit rank. Cards
+  keep only the compact `Min 4/5 · Rec 2/3` counts; a danger icon appears when a minimum
+  requirement is not met. The Applicant comparison chart is the primary rank indicator. Never
+  hide the applicant's stage or move candidates between stages for ranking.
 - Re-analysis always opens `FitConsentDialog` first. The dialog must explain what is sent
   (including education, work experience, and skills), what is removed, that Kilo may log or
   train on free-tier requests, and that results are shared with the workspace. Use a
   warning-tonal alert for the privacy notice.
 - While analysis runs, show an indeterminate progress line or spinner with the current progress
   text. A failure stays in the tab and never hides the previous result.
+
+### Applicant comparison
+
+- The board page has an **Applicant comparison** band (sentence case; the feature is called
+  Candidate Comparison in code and docs, but the UI says Applicant) between `PageHeader` and the
+  stage tabs. It is an `OverviewPanel` collapsed by default with a **Show** / **Hide** text
+  button in the title bar, matching the closed-row toggle height (36px, 40px at `1024px` and
+  below or on touch). The title carries an **equalizer-outline** icon in front, mirroring the
+  **Closed** panel's archive icon, and the collapsed band matches the **Closed** panel summary
+  height (52px, 56px at `1024px` and below or on touch). The title bar has no summary line.
+  Expanding shows the chart inline on desktop and in a full-screen `.orbital-dialog` sheet at
+  `720px` and below (eyebrow with the
+  board name, panel title, close button; no Vuetify toolbar).
+- It includes every active applicant on the board, labeled with their stage, in one flat
+  left-to-right order. Closed applicants are excluded. Stale analyses keep their bars and show
+  a **Stale** status. Applicants without a complete analysis sort last with greyed bars and a
+  reason.
+- Each candidate has three bars: **Minimum**, **Recommended**, and **Skills**. A bar is a
+  met-share of `(full + 0.5 × partial) / total`, drawn on a shared 0–100% axis. Group toggle
+  chips (`.ov-chip`, multi-select, labelled **Show**) hide a group's bars and remove it from the
+  ordering; each chip uses its group's bar color as its border and, when selected, its fill, so
+  no separate legend is needed. The ordering is a stacked pair of radio buttons, **Default rank**
+  above **Custom weights**, so it never looks like the multi-select chips. A compact icon-only
+  **Edit custom weights** button sits on the **Custom weights** row and opens the weights dialog;
+  the group sits in the controls row, not in the title bar.
+- **Default** keeps a minimum gate, then orders by Minimum, Recommended, and Skills shares. It
+  shows a position (`#1`, `#2`) instead of a combined score. **Custom weights** uses the
+  board's saved percentages (default 50 / 30 / 20), has no minimum gate, and orders by weighted
+  total. The selected order radio and chart note state which mode is active.
+- In Default, candidates with no missed minimum always come first; within each tier the group
+  shares sort descending in Minimum / Recommended / Skills order, then the shared lexicographic
+  key, then name. The gate applies even when the Minimum bar is deselected. In Custom weights,
+  the weighted total sorts descending with no gate. The chart note must say that stage columns
+  are ordered by time in stage and that partial matches count as half; weights never reorder
+  cards or stages.
+- The Custom weights dialog uses the `.orbital-dialog` head / body / actions shell (eyebrow,
+  panel title, `updated_at` line, close button; **Reset** on the left of the actions) and three
+  horizontal percent sliders, each labelled with its legend swatch, that move the adjacent counter
+  first (Minimum → Recommended, Recommended → Skills, Skills → Recommended) and spill the
+  remainder into the third when the counter reaches zero, with **Reset** (equal thirds, 33 / 33 /
+  34), **Cancel**, and **Save weights**. It shows the board's `updated_at` and warns if the board
+  changes while it is open.
+  The draft previews the chart while the dialog is open; saving is pessimistic and shows Saving /
+  error states (a tonal error alert). Weights are shared per board and persisted on
+  `public.boards.fit_weights`.
+- Bar fills are **Minimum = ink**, **Recommended = accent**, **Skills = `--orbital-line-input`**.
+  Never use signal or danger for a group; a missed minimum is a tier and a text/`aria` fact,
+  not a color. The Show chips use the same colors as borders and selected fills; do not add a
+  separate legend. Keep per-bar `full/total` counts and the applicant's position or total visible.
+- The 0 / 50 / 100% axis ticks are centered on their gridlines, and the bars share the gridlines'
+  baseline (the `--fit-compare-plot` and `--fit-compare-inset` variables); the baseline uses
+  `line-input`. The position or total is mono at 500. The Stale status matches the card's (warn
+  mono, alert icon); an exclusion reason is sentence-case `.meta` text that wraps and is never
+  truncated to an uppercase label. Do not add footnotes under the chart for stale or excluded
+  rows.
+- Each candidate cluster's main button opens the applicant drawer. The Stale status and the
+  exclusion reason are the refresh actions; there is no separate refresh button beside them.
+  Hovering a bar shows the exact counts and met-share. The chart scrolls horizontally with a
+  visible token-colored scrollbar, never an edge fade, and includes an `sr-only` data table.
+- Empty states: no active applicants, no selected group, and loading. Greyed excluded rows still
+  render with a refresh action. Do not invent a verdict or a confidence label.
 
 ### Brand, avatar, and status
 

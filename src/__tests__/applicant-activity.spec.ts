@@ -45,6 +45,7 @@ vi.mock('@/stores/auth', () => ({
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 function makeCandidate(overrides: Partial<Candidate> = {}): Candidate {
   return {
@@ -98,13 +99,16 @@ async function initializedStores() {
 describe('applicant activity store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchBoards.mockResolvedValue([makeBoard()])
     mocks.deleteApplicant.mockResolvedValue(undefined)
     mocks.fetchApplicantEvents.mockResolvedValue([])
     mocks.fetchApplicantNotes.mockResolvedValue([])
     mocks.fetchRecentEvents.mockResolvedValue([])
-    mocks.createApplicantNote.mockImplementation(async (input) => {
+    mocks.createApplicantNote.mockImplementation(async (_organizationId, input) => {
       const note = input as {
         boardId: string
         applicantId: string
@@ -139,7 +143,7 @@ describe('applicant activity store', () => {
 
     await activity.loadEvents('c1')
 
-    expect(mocks.fetchApplicantEvents).toHaveBeenCalledWith('b1', 'c1')
+    expect(mocks.fetchApplicantEvents).toHaveBeenCalledWith('org-1', 'b1', 'c1')
     expect(activity.eventsFor('c1')).toEqual([event])
   })
 
@@ -158,7 +162,7 @@ describe('applicant activity store', () => {
 
     await activity.loadNotes('c1')
 
-    expect(mocks.fetchApplicantNotes).toHaveBeenCalledWith('b1', 'c1')
+    expect(mocks.fetchApplicantNotes).toHaveBeenCalledWith('org-1', 'b1', 'c1')
     expect(activity.notesFor('c1')).toEqual([note])
   })
 
@@ -168,7 +172,7 @@ describe('applicant activity store', () => {
     const added = await activity.addNote('c1', '  Follow up Friday.  ')
 
     expect(added).toBe(true)
-    expect(mocks.createApplicantNote).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.createApplicantNote).toHaveBeenCalledExactlyOnceWith('org-1', {
       boardId: 'b1',
       applicantId: 'c1',
       authorName: 'Emma Brand',
@@ -251,7 +255,7 @@ describe('applicant activity store', () => {
       expect(activity.recentLoaded).toBe(false)
       await activity.loadRecent()
 
-      expect(mocks.fetchRecentEvents).toHaveBeenCalledWith(30)
+      expect(mocks.fetchRecentEvents).toHaveBeenCalledWith('org-1', 30)
       expect(activity.recent).toEqual([recentEvent])
       expect(activity.recentError).toBeNull()
       expect(activity.recentLoaded).toBe(true)
@@ -262,7 +266,7 @@ describe('applicant activity store', () => {
 
       await activity.loadRecent(5)
 
-      expect(mocks.fetchRecentEvents).toHaveBeenCalledWith(5)
+      expect(mocks.fetchRecentEvents).toHaveBeenCalledWith('org-1', 5)
     })
 
     it('keeps the previous list and sets recentError when the read fails', async () => {

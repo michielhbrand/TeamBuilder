@@ -7,10 +7,14 @@ import AppShell from '@/components/AppShell.vue'
 import BoardColumn from '@/components/BoardColumn.vue'
 import BoardFormDialog from '@/components/BoardFormDialog.vue'
 import BoardSwitcher from '@/components/BoardSwitcher.vue'
+import ChartTooltip from '@/components/ChartTooltip.vue'
 import ColumnDialog from '@/components/ColumnDialog.vue'
+import FitComparisonPanel from '@/components/FitComparisonPanel.vue'
+import FitConsentDialog from '@/components/FitConsentDialog.vue'
 import JobSpecDialog from '@/components/JobSpecDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StageTabs from '@/components/StageTabs.vue'
+import { provideChartTooltip } from '@/lib/chart-tooltip'
 import {
   candidatesInStep,
   closedCandidates,
@@ -24,8 +28,9 @@ import { useMediaQuery } from '@/lib/use-media-query'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
 import { useFitStore } from '@/stores/fit'
-import type { FitRankEntry } from '@/lib/fit-rank'
 import type { Board, Candidate } from '@/types/pipeline'
+
+provideChartTooltip()
 
 const route = useRoute()
 const router = useRouter()
@@ -42,8 +47,9 @@ const editOpen = ref(false)
 const columnsOpen = ref(false)
 const jobSpecOpen = ref(false)
 const applicantOpen = ref(false)
+const refreshFitConsentOpen = ref(false)
+const refreshFitCandidateId = ref<string | null>(null)
 const closedOpen = ref(false)
-const rankByFit = ref(false)
 const selectedStepId = ref<string | null>(null)
 const isPhone = useMediaQuery('(max-width: 720px)')
 const isCompact = useMediaQuery('(max-width: 1024px), (hover: none)')
@@ -52,6 +58,12 @@ let settleTimer: ReturnType<typeof setTimeout> | undefined
 
 const boardId = computed(() => String(route.params.boardId ?? ''))
 const board = computed(() => store.boardById(boardId.value))
+const refreshFitCandidate = computed(() =>
+  board.value?.candidates.find((candidate) => candidate.id === refreshFitCandidateId.value),
+)
+const refreshFitError = computed(() =>
+  refreshFitCandidateId.value ? fit.errorFor(refreshFitCandidateId.value) : null,
+)
 const summary = computed(() => (board.value ? summariseBoard(board.value) : undefined))
 const hired = computed(() => (board.value ? closedCandidates(board.value, 'hired') : []))
 const rejected = computed(() => (board.value ? closedCandidates(board.value, 'rejected') : []))
@@ -91,36 +103,20 @@ const dropStepIds = computed(() => {
 })
 
 function candidatesFor(stepId: string): Candidate[] {
-  const candidates = board.value ? candidatesInStep(board.value, stepId) : []
-
-  if (!rankByFit.value || !board.value) {
-    return candidates
+  if (!board.value) {
+    return []
   }
 
-  const ranks = fit.rankForStage(board.value.id, stepId)
+  return [...candidatesInStep(board.value, stepId)].sort((left, right) => {
+    const leftEntered = new Date(left.stepEnteredAt).getTime()
+    const rightEntered = new Date(right.stepEnteredAt).getTime()
 
-  return [...candidates].sort((left, right) => {
-    const leftRank = ranks.get(left.id)
-    const rightRank = ranks.get(right.id)
-
-    if (leftRank && rightRank) {
-      return leftRank.rank - rightRank.rank
+    if (leftEntered !== rightEntered) {
+      return leftEntered - rightEntered
     }
 
-    if (leftRank) {
-      return -1
-    }
-
-    if (rightRank) {
-      return 1
-    }
-
-    return 0
+    return left.name.localeCompare(right.name)
   })
-}
-
-function fitRanksFor(stepId: string): Map<string, FitRankEntry> {
-  return board.value ? fit.rankForStage(board.value.id, stepId) : new Map()
 }
 
 function defaultStepId(target: Board): string | null {
@@ -143,6 +139,37 @@ function openCreatedApplicant(candidate: Candidate): void {
   autoFitCandidateId.value = candidate.cvPath ? candidate.id : null
   profileCandidateId.value = candidate.id
   profileOpen.value = true
+}
+
+function openComparisonApplicant(applicantId: string): void {
+  const candidate = board.value?.candidates.find((item) => item.id === applicantId)
+
+  if (candidate) {
+    openProfile(candidate)
+  }
+}
+
+function requestFitRefresh(applicantId: string): void {
+  if (!board.value?.candidates.some((candidate) => candidate.id === applicantId)) {
+    return
+  }
+
+  refreshFitCandidateId.value = applicantId
+  refreshFitConsentOpen.value = true
+}
+
+function cancelFitRefresh(): void {
+  refreshFitConsentOpen.value = false
+  refreshFitCandidateId.value = null
+}
+
+function confirmFitRefresh(): void {
+  const applicantId = refreshFitCandidateId.value
+  refreshFitConsentOpen.value = false
+
+  if (applicantId) {
+    void fit.analyze(applicantId, { force: true })
+  }
 }
 
 function onCandidateDragStart(candidate: Candidate): void {
@@ -211,6 +238,8 @@ watch(boardId, () => {
   profileOpen.value = false
   closedOpen.value = false
   selectedStepId.value = null
+  refreshFitConsentOpen.value = false
+  refreshFitCandidateId.value = null
 })
 
 watch(
@@ -311,15 +340,6 @@ onBeforeUnmount(() => {
 
         <template #actions>
           <v-btn
-            :color="rankByFit ? 'primary' : undefined"
-            :variant="rankByFit ? 'flat' : 'outlined'"
-            prepend-icon="mdi-sort-numeric-ascending"
-            :aria-pressed="rankByFit"
-            @click="rankByFit = !rankByFit"
-          >
-            Rank by CV fit
-          </v-btn>
-          <v-btn
             color="primary"
             prepend-icon="mdi-account-plus-outline"
             @click="applicantOpen = true"
@@ -366,6 +386,16 @@ onBeforeUnmount(() => {
         {{ fit.boardErrorFor(board.id) }}
       </v-alert>
 
+      <v-alert v-if="refreshFitError" class="orbital-alert mb-6" type="error" density="compact">
+        {{ refreshFitError }}
+      </v-alert>
+
+      <FitComparisonPanel
+        :board="board"
+        @open-applicant="openComparisonApplicant"
+        @refresh-fit="requestFitRefresh"
+      />
+
       <StageTabs
         v-if="isPhone && selectedStepId"
         v-model="selectedStepId"
@@ -388,13 +418,13 @@ onBeforeUnmount(() => {
             :board="board"
             :step="step"
             :candidates="candidatesFor(step.id)"
-            :fit-ranks="fitRanksFor(step.id)"
             :drop-target="dropStepIds.includes(step.id)"
             :dragging-candidate-id="dragged?.candidateId"
             :settling-candidate-id="settlingCandidateId ?? undefined"
             @drag-start="onCandidateDragStart"
             @drag-end="onCandidateDragEnd"
             @open-profile="openProfile"
+            @refresh-fit="requestFitRefresh"
             @drop="onCandidateDrop"
           />
         </div>
@@ -493,5 +523,14 @@ onBeforeUnmount(() => {
       :candidate-id="profileCandidateId"
       :auto-fit-candidate-id="autoFitCandidateId"
     />
+    <FitConsentDialog
+      v-model="refreshFitConsentOpen"
+      :candidate-name="refreshFitCandidate?.name ?? 'this applicant'"
+      :board-name="board?.name ?? 'this role'"
+      :busy="refreshFitCandidateId ? fit.isAnalyzingFor(refreshFitCandidateId) : false"
+      @confirm="confirmFitRefresh"
+      @cancel="cancelFitRefresh"
+    />
+    <ChartTooltip />
   </AppShell>
 </template>

@@ -7,6 +7,7 @@ import { defaultApplicantStep, nextStep } from '@/lib/pipeline'
 import { errorMessage } from '@/lib/store-errors'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useStorageStore } from '@/stores/storage'
 import { useUndoStore } from '@/stores/undo'
 import type {
@@ -56,6 +57,7 @@ const SAVE_DELAY_MS = 500
 
 export const useApplicantsStore = defineStore('applicants', () => {
   const boards = useBoardsStore()
+  const organizations = useOrganizationsStore()
   const error = ref<string | null>(null)
   const unsavedCandidates = ref<Record<string, boolean>>({})
   const saveStatuses = ref<Record<string, SaveStatus>>({})
@@ -179,8 +181,14 @@ export const useApplicantsStore = defineStore('applicants', () => {
     cvFile?: File | null,
   ): Promise<Candidate | null> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const board = boards.boardById(boardId)
     const defaultStep = board ? defaultApplicantStep(board) : undefined
+
+    if (!organizationId) {
+      error.value = 'Select an organization before adding an applicant.'
+      return null
+    }
 
     if (!board || !defaultStep) {
       error.value = 'Add a stage to this board before adding an applicant.'
@@ -193,7 +201,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
         : defaultStep.id
 
     try {
-      const candidate = await api.createApplicant(boardId, stepId, {
+      const candidate = await api.createApplicant(organizationId, boardId, stepId, {
         name: input.name.trim(),
         email: input.email.trim(),
         phone: input.phone.trim(),
@@ -217,9 +225,10 @@ export const useApplicantsStore = defineStore('applicants', () => {
 
   async function deleteApplicant(candidateId: string): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const context = candidateContext(candidateId)
 
-    if (!context) {
+    if (!organizationId || !context) {
       return false
     }
 
@@ -227,7 +236,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
 
     try {
       clearSaveTimer(candidateId)
-      await api.deleteApplicant(candidateId)
+      await api.deleteApplicant(organizationId, candidateId)
       context.board.candidates = context.board.candidates.filter(
         (candidate) => candidate.id !== candidateId,
       )
@@ -298,9 +307,10 @@ export const useApplicantsStore = defineStore('applicants', () => {
       skills: string[]
     },
   ): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     const context = candidateContext(candidateId)
 
-    if (!context) {
+    if (!organizationId || !context) {
       return false
     }
 
@@ -325,7 +335,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
     context.candidate.skills = next.skills
 
     try {
-      await api.updateApplicant(candidateId, next)
+      await api.updateApplicant(organizationId, candidateId, next)
       setSaveStatus(candidateId, 'saved')
       error.value = null
       await useApplicantActivityStore().recordEdit(candidateId)
@@ -351,9 +361,11 @@ export const useApplicantsStore = defineStore('applicants', () => {
   }
 
   async function moveCandidate(candidateId: string, stepId: string): Promise<void> {
+    const organizationId = organizations.activeOrganizationId
     const context = candidateContext(candidateId)
 
     if (
+      !organizationId ||
       !context ||
       !context.board.steps.some((step) => step.id === stepId) ||
       context.candidate.stepId === stepId
@@ -371,7 +383,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
     context.candidate.stepEnteredAt = now
 
     try {
-      await api.updateApplicant(candidateId, {
+      await api.updateApplicant(organizationId, candidateId, {
         columnId: stepId,
         status: 'active',
         stepEnteredAt: now,
@@ -411,9 +423,10 @@ export const useApplicantsStore = defineStore('applicants', () => {
     candidateId: string,
     status: CandidateStatus,
   ): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     const context = candidateContext(candidateId)
 
-    if (!context || context.candidate.status === status) {
+    if (!organizationId || !context || context.candidate.status === status) {
       return false
     }
 
@@ -422,7 +435,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
     context.candidate.status = status
 
     try {
-      await api.updateApplicant(candidateId, { status })
+      await api.updateApplicant(organizationId, candidateId, { status })
       return true
     } catch (caught) {
       if (context.candidate.status === status) {
@@ -449,9 +462,10 @@ export const useApplicantsStore = defineStore('applicants', () => {
   }
 
   async function undoDecision(candidateId: string, status: 'hired' | 'rejected'): Promise<void> {
+    const organizationId = organizations.activeOrganizationId
     const context = candidateContext(candidateId)
 
-    if (!context || context.candidate.status !== status) {
+    if (!organizationId || !context || context.candidate.status !== status) {
       return
     }
 
@@ -459,7 +473,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
     context.candidate.status = 'active'
 
     try {
-      const changed = await api.reopenApplicantIfStatus(candidateId, status)
+      const changed = await api.reopenApplicantIfStatus(organizationId, candidateId, status)
 
       if (!changed) {
         if (context.candidate.status === 'active') {
@@ -511,10 +525,11 @@ export const useApplicantsStore = defineStore('applicants', () => {
   }
 
   async function persistCandidate(candidateId: string): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     const candidate = candidateById(candidateId)
     const fields = dirtyFields.get(candidateId)
 
-    if (!candidate) {
+    if (!organizationId || !candidate) {
       return false
     }
 
@@ -531,7 +546,7 @@ export const useApplicantsStore = defineStore('applicants', () => {
     setSaveStatus(candidateId, 'saving')
 
     try {
-      await api.updateApplicant(candidateId, patch)
+      await api.updateApplicant(organizationId, candidateId, patch)
       const remaining = dirtyFields.get(candidateId)
 
       if (remaining) {

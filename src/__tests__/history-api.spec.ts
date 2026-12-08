@@ -19,7 +19,7 @@ function chain(pages: unknown[][]) {
   const calls: Record<string, unknown[]> = {}
   const builder: Record<string, unknown> = {}
   let page = 0
-  for (const name of ['select', 'gte', 'order']) {
+  for (const name of ['select', 'eq', 'gte', 'order']) {
     builder[name] = vi.fn<(...args: unknown[]) => unknown>((...args) => {
       calls[name] = [...(calls[name] ?? []), args]
       return builder
@@ -70,12 +70,14 @@ describe('history mappers', () => {
       open_positions: 1,
       deadline: '2026-12-01',
       created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-02-01T00:00:00.000Z',
       job_spec_path: null,
       job_spec_name: null,
       board_columns: [],
       applicants: [],
     }
     expect(mapBoard(row).openedAt).toBe('2026-01-01T00:00:00.000Z')
+    expect(mapBoard(row).updatedAt).toBe('2026-02-01T00:00:00.000Z')
   })
 })
 
@@ -128,9 +130,10 @@ describe('history fetchers', () => {
     const { builder, calls } = chain([[row('b', '2026-11-02'), row('a', '2026-10-01')]])
     supabaseMock.from.mockReturnValue(builder)
 
-    const hires = await fetchHireHistory(new Date('2026-11-15T00:00:00Z'))
+    const hires = await fetchHireHistory('org-1', new Date('2026-11-15T00:00:00Z'))
 
     expect(supabaseMock.from).toHaveBeenCalledWith('hire_history')
+    expect(calls.eq).toEqual([['organization_id', 'org-1']])
     expect(calls.gte).toEqual([['hired_on', '2024-01-01']])
     expect(calls.order?.[0]).toEqual(['hired_on', { ascending: false }])
     expect(hires.map((hire) => hire.applicantId)).toEqual(['a', 'b'])
@@ -150,8 +153,9 @@ describe('history fetchers', () => {
     ])
     supabaseMock.from.mockReturnValue(builder)
 
-    const months = await fetchHiringMonthly()
+    const months = await fetchHiringMonthly('org-1')
 
+    expect(calls.eq?.[0]).toEqual(['organization_id', 'org-1'])
     expect(months).toHaveLength(PAGE_SIZE + 1)
     expect(calls.range).toEqual([
       [0, 999],

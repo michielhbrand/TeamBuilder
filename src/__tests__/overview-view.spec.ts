@@ -29,6 +29,7 @@ import OverviewView from '@/views/OverviewView.vue'
 import { useBoardsStore } from '@/stores/boards'
 import { useHistoryStore } from '@/stores/history'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 const day = 24 * 60 * 60 * 1000
 
@@ -160,6 +161,9 @@ function picker(wrapper: ReturnType<typeof mountView>) {
 describe('OverviewView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    const organizations = useOrganizationsStore()
+    organizations.memberships = [{ id: 'org-1', name: 'Test Org', role: 'owner' }]
+    organizations.activeOrganizationId = 'org-1'
     vi.clearAllMocks()
     mocks.fetchHiringMonthly.mockResolvedValue([])
     mocks.fetchHireHistory.mockResolvedValue([])
@@ -352,7 +356,7 @@ describe('OverviewView', () => {
 
     expect(mocks.fetchHiringMonthly).toHaveBeenCalledOnce()
     expect(mocks.fetchHireHistory).toHaveBeenCalledOnce()
-    expect(mocks.fetchRecentEvents).toHaveBeenCalledWith(30)
+    expect(mocks.fetchRecentEvents).toHaveBeenCalledWith('org-1', 30)
     expect(useHistoryStore().initialized).toBe(true)
     expect(useApplicantActivityStore().recentLoaded).toBe(true)
   })

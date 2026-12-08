@@ -11,8 +11,11 @@ Supabase and can invite them by email; invited users choose their own password.
 The protected hiring portal is a board-based workspace. A board represents one open role,
 boards are grouped by department, and each board has its own ordered stages and applicants.
 Boards, stages, applicants, their audit events, notes, fit analyses, and a small hiring
-history are stored in Supabase Postgres and loaded through Pinia. Every signed-in user shares the same workspace;
-Row Level Security allows the `authenticated` role only.
+history are stored in Supabase Postgres and loaded through Pinia. Data is scoped to an
+organization: every signed-in user can belong to one or more organizations, picks an active
+one in the top bar, and sees only that organization's workspace. Row Level Security allows
+the `authenticated` role and checks organization membership; cross-organization reads and
+writes are denied.
 
 ```text
 Browser
@@ -43,7 +46,7 @@ rule set; the selected reference is `design/ui-directions.html#orbital`.
 - `src/App.vue` provides the default app shell.
 - `src/components/BrandMark.vue` owns the TeamBuilder lockup. `src/components/AuthShell.vue`
   owns the shared login and password-setup layout. `src/components/AppShell.vue` owns the
-  top-bar navigation for Overview, Boards, and Account.
+  organization switcher and the top-bar navigation for Overview, Boards, and Account.
 - `src/components/BoardList.vue`, `BoardColumn.vue`, `CandidateCard.vue`, `StageTabs.vue`,
   `BoardSwitcher.vue`, `ApplicantDrawer.vue`, and `PipelineBar.vue` implement the board UI.
   The Overview is built from `OverviewPanel.vue`, `OverviewKpi.vue`, `OverviewSourceTag.vue`,
@@ -74,20 +77,24 @@ rule set; the selected reference is `design/ui-directions.html#orbital`.
 
 1. `src/main.ts` creates the app, installs Pinia, and resolves the auth store.
 2. `auth.initialize()` calls `supabase.auth.getSession()`. The client uses
-   `persistSession: false`, so the JWT lives only in the Pinia store and is never written to
-   local or session storage; a full reload starts a fresh sign-in.
+   `persistSession: true`, so Supabase stores the session in browser storage and a full reload
+   restores the signed-in state instead of starting a fresh sign-in.
 3. The store subscribes to `onAuthStateChange`; token refreshes and sign-out events update
-   `session` in place. When the next session is `null`, the auth store resets the boards,
-   applicants, applicant-activity, storage, fit, history, and undo stores so no workspace data or
-   pending saves survive a sign-out.
+   `session` in place. When the next session is `null`, the auth store resets the
+   organizations, boards, applicants, applicant-activity, storage, fit, history, and undo
+   stores so no workspace data or pending saves survive a sign-out.
 4. Only after initialization does `main.ts` install the router and mount the app. This keeps
    the first navigation from racing the session lookup.
 5. `router.beforeEach` checks `to.meta.requiresAuth`. Unauthenticated visitors to a
    protected route are redirected to `/` with a `redirect` query parameter.
 6. `LoginView.vue` validates the form and calls `auth.signIn(email, password)`, which calls
    `supabase.auth.signInWithPassword()`.
-7. On success the store stores the session, and the view navigates to the requested redirect
-   or `/overview`.
+7. On success the store stores the session. The router guard loads the user's organization
+   memberships, chooses the stored active organization when it is still valid (otherwise the
+   first one), and sends users with no membership to `/no-organization`. The active
+   organization id is kept in `localStorage` under `teambuilder.activeOrganizationId`; the
+   guard then loads boards for that organization and navigates to the requested redirect or
+   `/overview`.
 8. `OverviewView.vue` is the post-login hiring dashboard. It shows six KPIs, what needs
    attention, the latest activity, roles by deadline, quarterly hiring trends and time to hire
    from the history tables, and a per-board stage view, with a department filter and
@@ -119,11 +126,13 @@ rule set; the selected reference is `design/ui-directions.html#orbital`.
     shows the same "If an account exists for that address..." message whether or not the
     account exists, and disables resend for 60 seconds, and treats Supabase's per-user "for security purposes" throttle as success too. The emailed link returns to the app
     root as a `recovery` link, which the steps above route to `/set-password`. The router
-    guard treats `/forgot-password` like `/` (redirect to `/overview` when signed in, to
-    `/set-password` when password setup is pending).
+    guard treats `/forgot-password` like `/` (redirect to `/overview` when signed in with an
+    organization, to `/no-organization` when signed in without one, to `/set-password` when
+    password setup is pending).
 14. `SetPasswordView.vue` validates the new password and calls
     `supabase.auth.updateUser({ password })` through `auth.setPassword()`. On success the
-    flag is cleared and the user continues to `/overview`. If the link is expired or
+    flag is cleared and the user continues to `/overview` (or `/no-organization` when the account
+    has no membership yet). If the link is expired or
     missing, the page shows the error and points back to sign-in.
 
 ## State ownership
@@ -147,7 +156,11 @@ updates consistent.
 
 The hiring workspace is split by domain, and each store owns its own `error` state:
 
-- `src/stores/boards.ts` owns boards, stages (`board_columns`), and the derived groups and ordered boards.
+- `src/stores/organizations.ts` owns the user's memberships, the active organization id, the
+  no-membership state, and the `localStorage` selection. Switching organizations resets the
+  dependent data stores and reloads the workspace from the new organization.
+- `src/stores/boards.ts` owns boards, stages (`board_columns`), the derived groups and ordered
+  boards, and the per-board `fit_weights` save.
 - `src/stores/applicants.ts` owns applicant lookup, applicant CRUD, moves, status changes,
   debounced autosave (`retryCandidateSave` retries a failed save without touching the edit
   snapshot; `flushCandidate` saves and records the profile-edit event on close), and edit
@@ -197,8 +210,10 @@ and typing stay responsive:
   `saving`, success sets `saved` (or `pending` again if a field changed mid-write), failure
   sets `failed`, and `forgetCandidate`/`reset` return to `idle`.
 
-Because every signed-in user shares the workspace, `AppShell` re-fetches boards when the
-window regains focus and when the tab becomes visible again. `boards.refresh()` merges the
+Within an organization, every member shares the workspace. `AppShell` refreshes memberships,
+boards, and history when the window regains focus and when the tab becomes visible again; if a
+membership refresh changes the active organization (for example, the selected one was removed),
+it resets and reloads the dependent stores. `boards.refresh()` merges the
 remote result into the existing board and applicant objects, removes boards and applicants
 that no longer exist, and reapplies the applicant store's dirty profile fields so a refresh
 never discards text that is still being edited. The router guard still performs the initial
@@ -219,16 +234,29 @@ their own.
 
 The Supabase client is a singleton in `src/lib/supabase.ts`. It reads
 `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` at module load and refuses to start
-without them. It also rejects a `sb_secret_` key defensively. `persistSession` is disabled so
-Supabase never writes the JWT to browser storage; `autoRefreshToken` keeps the in-memory
-session current while the tab is open.
+without them. It also rejects a `sb_secret_` key defensively. `persistSession` is enabled so
+Supabase keeps the session in browser storage and restores it on reload; `autoRefreshToken`
+keeps the session current while the tab is open.
 
 ## Board data
 
 The schema lives in `supabase/migrations/`:
 
-- `public.boards` — free-text department, name unique per department, open positions,
-  deadline, job spec path and filename, timestamps.
+- `public.organizations` — tenant name and timestamps.
+- `public.organization_members` — `(organization_id, user_id)` primary key and a `role`
+  (`owner`, `admin`, or `member`). Only the service role writes these tables; members can read
+  their own organization and membership rows.
+
+Every tenant table below carries `organization_id`. Client inserts send it, queries filter by
+it, and composite `(organization_id, board_id)` foreign keys keep child rows inside one
+organization. Child tables therefore have two foreign keys to `boards`, so PostgREST embeds
+name the original single-column key: `board_columns!board_columns_board_id_fkey`,
+`applicants!applicants_board_id_fkey`, and `boards!applicants_board_id_fkey!inner`.
+
+- `public.boards` — free-text department, name unique per organization and department, open
+  positions,
+  deadline, job spec path and filename, `fit_weights` (jsonb percentages defaulting to
+  50 / 30 / 20 and required to sum to 100), timestamps.
 - `public.board_columns` — board, unique name per board, ordered `position`.
 - `public.applicants` — board, assigned stage, contact details, current role, notice period
   in months (one decimal), salary expectation in cents defaulting to `0`, structured
@@ -282,7 +310,9 @@ Applicant CVs use the private Supabase Storage bucket `cvs`. One PDF per applica
 at `<applicant-id>/cv.pdf`; the `applicants.cv_path` and `applicants.cv_name` columns hold the
 object reference and original filename. Board job specs use the private `job-specs` bucket at
 `<board-id>/job-spec.pdf`; the `boards.job_spec_path` and `boards.job_spec_name` columns hold
-the reference and original filename. Storage policies allow the `authenticated` role only.
+the reference and original filename. Storage policies allow the `authenticated` role and
+resolve organization membership from the applicant or board id in the object path through
+`can_access_cv_object` and `can_access_job_spec_object`. Keep the existing object paths.
 The storage store removes stored objects when a CV, job spec, applicant, or board is deleted.
 
 Every PDF upload passes through the browser compressor in `src/lib/pdf.ts` before it reaches
@@ -370,15 +400,17 @@ silently omits history. A failed export shows an inline alert and leaves all sta
 
 ### Hiring history
 
-Two tables hold privacy-safe history so trends survive deleted boards and applicants. Both have
-no foreign keys and no personal data.
+Two tables hold privacy-safe history so trends survive deleted boards and applicants. Both
+carry `organization_id` with a foreign key to `public.organizations` but no board or applicant
+foreign keys and no personal data.
 
-- `public.hiring_monthly` — one row per `(month, department)`, `month` being the first day of
-  the month, with `applicants_in`, `hired`, and `rejected` counters.
-- `public.hire_history` — one row per currently hired applicant: an opaque `applicant_id` (used
-  only to undo a hire on reopen), `department`, `hired_on`, and `days_to_hire`.
+- `public.hiring_monthly` — one row per `(organization_id, month, department)`, `month` being
+  the first day of the month, with `applicants_in`, `hired`, and `rejected` counters.
+- `public.hire_history` — one row per currently hired applicant: `organization_id`, an opaque
+  `applicant_id` (used only to undo a hire on reopen), `department`, `hired_on`, and
+  `days_to_hire`.
 
-Both are readable by `authenticated` only; clients cannot insert, update, or delete. The
+Both are readable for the caller's organization only; clients cannot insert, update, or delete. The
 `applicants_record_history` trigger on `public.applicants` (`after insert or update`) maintains
 them through security-definer functions, in the same transaction as the applicant change:
 
@@ -447,7 +479,8 @@ CV fit tab, CV upload, refresh, or the stale banner's Re-run
   -> consent dialog (every analysis, including re-evaluation)
   -> browser extracts job-spec text locally (pdfjs-dist + OCR fallback)
   -> supabase.functions.invoke('fit-analysis')
-  -> Edge Function verifies JWT, loads the applicant with the service role
+  -> Edge Function verifies JWT and loads the applicant with the caller's client, so RLS
+     returns 404 for an applicant outside the caller's organizations
   -> extracts requirements from the job spec, or reuses the cached
      board_requirement_sets row for the same board and job-spec fingerprint
   -> redacts identity/sensitive fields, calls Kilo's free model to assess each requirement
@@ -473,7 +506,7 @@ experience, and skills to Kilo. It
 removes names, email, phone, URLs, address, date of birth, nationality, gender, age, marital
 status, and similar sensitive lines while keeping employers, institutions, and date ranges.
 Every analysis requires explicit consent because Kilo may log or train on free-tier requests.
-Results are shared with all signed-in users in the workspace. Analysis is English-only, has no
+Results are shared with every member of the organization. Analysis is English-only, has no
 local or paid fallback, and a failed or rate-limited call leaves the previous row intact.
 
 Requirement lists are cached in `public.board_requirement_sets` by board and job-spec
@@ -483,17 +516,51 @@ with at least one requirement are ranked. Ranking is lexicographic ascending by 
 penalty, minimum misses, recommended penalty, recommended misses, skills penalty, skills
 misses, then name, where a penalty is one per missed requirement plus half per partial match.
 This guarantees that any candidate with zero minimum misses ranks above every candidate with
-a minimum miss. The board sorts within each stage only, and the **Rank by CV fit** toggle is
-off by default.
+a minimum miss. The fit key still powers the applicant drawer verdict, but stage columns no
+longer sort by it; they are ordered by time in stage, longest first, so the comparison chart is
+the primary rank indicator.
 
-RLS is enabled on all seven tables. Table privileges are explicitly granted to
-`authenticated` and revoked from `anon`; RLS policies then grant the operations each table
-needs. Board tables allow `select`, `insert`, `update`, and `delete`; applicant events allow
-`select` only and applicant notes allow `select` and `insert`; fit analyses and board
-requirement sets allow `select` only. Events are written by database triggers, the narrow edit
-RPC, or the Edge Function with the service role. RLS alone is not sufficient
-because PostgREST also requires the underlying table grants. RPC execution is revoked from
-`public` and `anon` and granted to `authenticated`.
+### Candidate comparison
+
+The board page also has a collapsible **Candidate Comparison** band (UI title "Applicant comparison")
+(`FitComparisonPanel.vue`, `FitComparisonContent.vue`, `FitComparisonChart.vue`). It is a
+read-only view over the analyses the fit store already loaded with `loadBoard`; it does not
+call Supabase or the Edge Function. `src/lib/fit-compare.ts` is pure and owns the met-share
+formula `(full + 0.5 × partial) / total`, weight parsing and adjacent-counter slider
+rebalancing, the Default group-priority order with a minimum gate, the Custom weights order
+without a gate, and the comparison ordering. The band includes every active applicant on the
+board and labels each with its stage. Stale analyses keep their bars and show a Stale status;
+incomplete or unanalyzed applicants sort last with greyed bars and a reason. The Stale status and
+the exclusion reason are the refresh actions, so no separate refresh button appears beside them.
+Refreshing from a card or chart opens the consent dialog in place. Stacked **Default rank** and
+**Custom weights** radio buttons choose the order, with a compact icon button beside them in the
+controls row, and the title bar has no summary line.
+
+The comparison order is the primary rank indicator. **Default** sorts by tier (no missed
+minimum before any missed minimum), then by Minimum, Recommended, and Skills met-shares, then by
+the lexicographic fit key, then name; it shows positions instead of a combined score. **Custom
+weights** sorts by weighted total descending with no minimum gate, then by the lexicographic fit
+key, then name. Weights and group selection affect only this chart; stage columns are ordered by
+time in stage. Custom weights use the per-board percentages stored in
+`public.boards.fit_weights`; the dialog's sliders move the adjacent counter first and spill into
+the third when it reaches zero. Weights are saved pessimistically through the boards store and
+the existing board update policy. The defaults are 50 / 30 / 20, and deselecting a group removes
+it from both the chart and the ordering while the Default gate still applies. The dialog reads
+`boards.updated_at` for its last-updated line and warns if a refresh changes the board while it
+is open.
+
+RLS is enabled on every organization and tenant table. Table privileges are explicitly
+granted to `authenticated` and revoked from `anon`; RLS policies then check
+`public.is_org_member(organization_id)` and grant the operations each table needs. Board
+tables allow `select`, `insert`, `update`, and `delete`; applicant events allow `select` only
+and applicant notes allow `select` and `insert`; fit analyses and board requirement sets allow
+`select` only; hiring history allows `select` only. Events are written by database triggers,
+the narrow edit RPC, or the Edge Function with the service role. Organizations and
+organization members are readable only for the caller's own rows; only the service role or a
+Supabase administrator creates or changes them. RLS alone is not sufficient because PostgREST
+also requires the underlying table grants. RPC execution is revoked from `public` and `anon`
+and granted to `authenticated`; the `create_board` and `bump_hiring_month` RPCs carry the
+organization id explicitly and validate membership.
 
 `src/lib/boards-api.ts`, `applicants-api.ts`, `activity-api.ts`, `storage-api.ts`, and
 `fit-api.ts` own Supabase queries, Edge Function invocation, and error-throwing boundaries,
@@ -534,12 +601,14 @@ sharing row types, select fragments, and domain mappers through `src/lib/api-sha
 
 `src/stores/fit.ts` holds fit analyses by applicant, loading/analyzing/error/progress state,
 and stale flags. Its `load` reads the stored row, `loadBoard` fetches every analysis for a
-board so the stage ranking is complete, and `analyze` extracts the job spec, hashes the CV and
-profile, invokes `fit-analysis`, and `markStale` / `markBoardStale` flag results after a CV or
-job-spec change. `isStaleFor` also treats schema versions below 3 as stale. `rankForStage`,
-`summaryFor`, and `isRankableFor` expose the pure ranking helpers to the board and drawer.
+board so the comparison and drawer are complete, and `analyze` extracts the job spec, hashes the
+CV and profile, invokes `fit-analysis`, and `markStale` / `markBoardStale` flag results after a
+CV or job-spec change. Profile edits are detected separately by fingerprint, and `isStaleFor`
+also treats schema versions below 3 as stale. `rankForStage`, `summaryFor`, and
+`isRankableFor` expose the pure ranking helpers to the drawer and comparison.
 
-The router guard awaits `boards.initialize()` before entering a protected route. Text-field
+The router guard loads organization memberships and awaits `boards.initialize()` for the
+active organization before entering a protected route. Text-field
 edits update Pinia immediately and are debounced before the applicant row is written;
 `flushCandidate` writes any pending edit when the drawer closes. The drawer snapshots the
 profile when it opens; on close, `flushCandidate` compares the snapshot and records one
@@ -560,13 +629,19 @@ call their actions; they do not call Supabase directly.
 
 - History mode: `createWebHistory(import.meta.env.BASE_URL)`.
 - Dev base: `/`; production base: `/TeamBuilder/`.
-- Routes: `/` (login), `/forgot-password`, `/set-password` (invite/recovery or password update), `/overview`
-  (protected landing), `/boards` (protected), `/boards/:boardId` (protected), `/account`
-  (protected), `/dashboard` (redirect to `/account`), catch-all redirect to `/`.
+- Routes: `/` (login), `/forgot-password`, `/set-password` (invite/recovery or password
+  update), `/no-organization` (protected, no membership), `/overview` (protected landing),
+  `/boards` (protected), `/boards/:boardId` (protected), `/account` (protected), `/dashboard`
+  (redirect to `/account`), catch-all redirect to `/`.
 - GitHub Pages does not rewrite unknown paths. `scripts/postbuild.mjs` copies the built
   `index.html` to `404.html` and writes `.nojekyll`. A direct request to
   `/TeamBuilder/boards` receives the 404 document, which boots Vue Router with the original
   URL and renders the boards page.
+- GitHub Pages only serves the root `404.html`, which is the production build. A deep staging
+  path therefore boots the production app. The inline script in `index.html` detects a staging
+  path and replaces it with the staging root plus a `__tb_path` query; the staging app restores
+  the original path with `history.replaceState` before the module script runs. A reload at
+  `/TeamBuilder/staging/boards` therefore stays on the boards page.
 - The 404 response status is intentional and harmless for this demo. Do not replace the
   fallback with hash routing unless pretty URLs are abandoned.
 
@@ -643,7 +718,10 @@ in the same change or every pull request will wait forever.
 
 Migrations run automatically before the Pages deploy on every push to `main` or `staging`.
 `supabase db push` applies only the migrations not yet recorded in the target project's
-`supabase_migrations.schema_migrations` table, so it is a no-op when nothing is pending.
+`supabase_migrations.schema_migrations` table, so it is a no-op when nothing is pending. Both
+workflows pin `supabase/setup-cli` to an explicit CLI version instead of `latest`; resolving
+`latest` calls the unauthenticated GitHub API and fails when its rate limit is hit. Bump the
+pinned version deliberately when the CLI needs updating.
 
 `release.yml` uses Conventional Commits to decide whether a release is needed. `fix` and
 `perf` create patches, `feat` creates minors, and breaking changes create majors. Releases
@@ -735,9 +813,10 @@ Function secrets are separate from the Vite build:
 - Pages direct navigation: served through `404.html`; if the fallback is removed, refreshing
   `/TeamBuilder/boards` returns a GitHub 404 page. GitHub Pages serves only the root
   `404.html`, which is the production build, so a deep staging path such as
-  `/TeamBuilder/staging/set-password` opens the production app instead. Staging invite and
-  reset email templates therefore link to `{{ .SiteURL }}` with `token_hash` and `type`, and
-  the app routes to `/set-password` itself.
+  `/TeamBuilder/staging/set-password` first boots the production app; its inline script then
+  forwards to the staging root with `__tb_path` and the staging app restores the path. Staging
+  invite and reset email templates still link to `{{ .SiteURL }}` with `token_hash` and
+  `type`, and the app routes to `/set-password` itself.
 - Renamed repository: production base and Supabase redirect URLs must change together. The
   current base `/TeamBuilder/` assumes the repository is `michielhbrand/TeamBuilder`. Deploy
   only after the repository rename, Pages URL, and Supabase Site URL agree.
@@ -761,7 +840,9 @@ Function secrets are separate from the Vite build:
   and redaction in `supabase/functions/fit-analysis`, bump `PROMPT_VERSION`, and keep the Edge
   Function as the only writer of `public.applicant_fit_analyses` and
   `public.board_requirement_sets`. Keep the ranking rules in `src/lib/fit-rank.ts` aligned with
-  the documented lexicographic order. Prompt version is currently `2026-11-22.3`.
+  the documented lexicographic order, and keep the separate comparison rules in
+  `src/lib/fit-compare.ts` aligned with `docs/FIT_COMPARISON.md`. Prompt version is currently
+  `2026-11-22.3`.
 - Keep the first board stage as the fallback bucket. If stage reordering is added, update
   the atomic delete function and the `position` ordering together.
 - Password recovery links (requested from `/forgot-password`) use the same `/set-password` flow. If magic links are

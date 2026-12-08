@@ -13,6 +13,7 @@ import type { CareerEntry, Candidate } from '@/types/pipeline'
 export type { ApplicantPatch } from '@/lib/api-shared'
 
 export async function createApplicant(
+  organizationId: string,
   boardId: string,
   columnId: string,
   input: {
@@ -28,6 +29,7 @@ export async function createApplicant(
   const { data, error } = await supabase
     .from('applicants')
     .insert({
+      organization_id: organizationId,
       board_id: boardId,
       column_id: columnId,
       full_name: input.name,
@@ -46,29 +48,43 @@ export async function createApplicant(
   return mapApplicant(data as unknown as ApplicantRow)
 }
 
-export async function updateApplicant(id: string, input: ApplicantPatch): Promise<void> {
+export async function updateApplicant(
+  organizationId: string,
+  id: string,
+  input: ApplicantPatch,
+): Promise<void> {
   const patch = applicantPatch(input)
 
   if (!Object.keys(patch).length) {
     return
   }
 
-  const { error } = await supabase.from('applicants').update(patch).eq('id', id)
+  const { error } = await supabase
+    .from('applicants')
+    .update(patch)
+    .eq('organization_id', organizationId)
+    .eq('id', id)
   fail(error)
 }
 
-export async function deleteApplicant(id: string): Promise<void> {
-  const { error } = await supabase.from('applicants').delete().eq('id', id)
+export async function deleteApplicant(organizationId: string, id: string): Promise<void> {
+  const { error } = await supabase
+    .from('applicants')
+    .delete()
+    .eq('organization_id', organizationId)
+    .eq('id', id)
   fail(error)
 }
 
 export async function reopenApplicantIfStatus(
+  organizationId: string,
   id: string,
   expectedStatus: 'hired' | 'rejected',
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from('applicants')
     .update({ status: 'active' })
+    .eq('organization_id', organizationId)
     .eq('id', id)
     .eq('status', expectedStatus)
     .select('id')

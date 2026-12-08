@@ -20,6 +20,7 @@ import type {
   FitRequirementStatus,
 } from '@/types/fit'
 import { normalizeEntries, serializeEntries } from '@/lib/career'
+import { parseFitWeights } from '@/lib/fit-compare'
 
 export interface BoardRow {
   id: string
@@ -28,8 +29,10 @@ export interface BoardRow {
   open_positions: number
   deadline: string
   created_at: string
+  updated_at?: string
   job_spec_path: string | null
   job_spec_name: string | null
+  fit_weights?: unknown
   board_columns: ColumnRow[] | null
   applicants: ApplicantRow[] | null
 }
@@ -170,10 +173,12 @@ export const BOARD_SELECT = `
   open_positions,
   deadline,
   created_at,
+  updated_at,
   job_spec_path,
   job_spec_name,
-  board_columns ( id, board_id, name, position ),
-  applicants (
+  fit_weights,
+  board_columns!board_columns_board_id_fkey ( id, board_id, name, position ),
+  applicants!applicants_board_id_fkey (
     id,
     board_id,
     column_id,
@@ -373,10 +378,12 @@ export function mapBoard(row: BoardRow): Board {
     openPositions: row.open_positions,
     deadline: row.deadline,
     openedAt: row.created_at,
+    updatedAt: row.updated_at,
     steps,
     candidates,
     jobSpecPath: row.job_spec_path,
     jobSpecName: row.job_spec_name,
+    fitWeights: parseFitWeights(row.fit_weights),
   }
 }
 
@@ -387,6 +394,7 @@ export function boardPatch(input: Partial<BoardInput>): Record<string, unknown> 
   if (input.department !== undefined) patch.department = input.department
   if (input.openPositions !== undefined) patch.open_positions = input.openPositions
   if (input.deadline !== undefined) patch.deadline = input.deadline
+  if (input.fitWeights !== undefined) patch.fit_weights = input.fitWeights
 
   return patch
 }

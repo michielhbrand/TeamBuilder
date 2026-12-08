@@ -2,9 +2,11 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as api from '@/lib/history-api'
 import { errorMessage } from '@/lib/store-errors'
+import { useOrganizationsStore } from '@/stores/organizations'
 import type { HireRecord, HiringMonth } from '@/types/history'
 
 export const useHistoryStore = defineStore('history', () => {
+  const organizations = useOrganizationsStore()
   const months = ref<HiringMonth[]>([])
   const hires = ref<HireRecord[]>([])
   const loading = ref(false)
@@ -13,7 +15,9 @@ export const useHistoryStore = defineStore('history', () => {
   const error = ref<string | null>(null)
 
   async function initialize(): Promise<void> {
-    if (initialized.value || loading.value) {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId || initialized.value || loading.value) {
       return
     }
 
@@ -22,8 +26,8 @@ export const useHistoryStore = defineStore('history', () => {
 
     try {
       const [nextMonths, nextHires] = await Promise.all([
-        api.fetchHiringMonthly(),
-        api.fetchHireHistory(),
+        api.fetchHiringMonthly(organizationId),
+        api.fetchHireHistory(organizationId),
       ])
       months.value = nextMonths
       hires.value = nextHires
@@ -36,7 +40,9 @@ export const useHistoryStore = defineStore('history', () => {
   }
 
   async function refresh(): Promise<void> {
-    if (!initialized.value || refreshing.value) {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId || !initialized.value || refreshing.value) {
       return
     }
 
@@ -44,8 +50,8 @@ export const useHistoryStore = defineStore('history', () => {
 
     try {
       const [nextMonths, nextHires] = await Promise.all([
-        api.fetchHiringMonthly(),
-        api.fetchHireHistory(),
+        api.fetchHiringMonthly(organizationId),
+        api.fetchHireHistory(organizationId),
       ])
       months.value = nextMonths
       hires.value = nextHires

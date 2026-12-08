@@ -5,10 +5,12 @@ import { updateApplicant } from '@/lib/applicants-api'
 import { errorMessage } from '@/lib/store-errors'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 export const useStorageStore = defineStore('storage', () => {
   const boards = useBoardsStore()
   const applicants = useApplicantsStore()
+  const organizations = useOrganizationsStore()
   const error = ref<string | null>(null)
 
   async function removeCvObjectsQuietly(paths: string[]): Promise<void> {
@@ -35,9 +37,10 @@ export const useStorageStore = defineStore('storage', () => {
 
   async function uploadCv(candidateId: string, file: File): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(candidateId)
 
-    if (!candidate) {
+    if (!organizationId || !candidate) {
       return false
     }
 
@@ -51,7 +54,7 @@ export const useStorageStore = defineStore('storage', () => {
 
       candidate.cvPath = uploaded.path
       candidate.cvName = uploaded.name
-      await updateApplicant(candidateId, {
+      await updateApplicant(organizationId, candidateId, {
         cvPath: uploaded.path,
         cvName: uploaded.name,
       })
@@ -64,10 +67,11 @@ export const useStorageStore = defineStore('storage', () => {
 
   async function removeCv(candidateId: string): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const candidate = applicants.candidateById(candidateId)
     const path = candidate?.cvPath
 
-    if (!candidate || !path) {
+    if (!organizationId || !candidate || !path) {
       return false
     }
 
@@ -75,7 +79,7 @@ export const useStorageStore = defineStore('storage', () => {
       await api.deleteApplicantCv(path)
       candidate.cvPath = null
       candidate.cvName = null
-      await updateApplicant(candidateId, { cvPath: null, cvName: null })
+      await updateApplicant(organizationId, candidateId, { cvPath: null, cvName: null })
       return true
     } catch (caught) {
       error.value = errorMessage(caught)

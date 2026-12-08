@@ -20,7 +20,7 @@ Options:
   --confirm <ref>   Required. Must equal the project ref of the staging URL.
   --rehearse        Run every SQL statement in a transaction that is rolled back,
                     and skip the PDF uploads. Use it to check the seed first.
-  --replace         Delete ALL existing boards, applicants and hiring history first.
+  --replace         Delete this seed organization's boards and hiring history first.
   --generate-only   Write the PDFs and seed.sql to --out and exit. Needs no credentials.
   --out <dir>       Output directory for --generate-only.
 
@@ -277,9 +277,17 @@ if (!args.rehearse) {
 }
 
 const sqlPath = join(process.env.TMPDIR || '/tmp', `teambuilder-seed-${process.pid}.sql`)
-writeFileSync(sqlPath, buildSql(dataset, { replace: args.replace, rehearse: args.rehearse }), {
-  mode: 0o600,
-})
+writeFileSync(
+  sqlPath,
+  buildSql(dataset, {
+    replace: args.replace,
+    rehearse: args.rehearse,
+    seedEmail: env.STAGING_SEED_EMAIL,
+  }),
+  {
+    mode: 0o600,
+  },
+)
 console.log('Writing database rows...')
 psql(env.STAGING_SUPABASE_DB_URL, ['-q', '-f', sqlPath])
 

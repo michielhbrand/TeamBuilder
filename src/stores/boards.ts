@@ -5,10 +5,12 @@ import { flattenBoards, groupBoards } from '@/lib/pipeline'
 import { errorMessage } from '@/lib/store-errors'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useApplicantsStore } from '@/stores/applicants'
+import { useOrganizationsStore } from '@/stores/organizations'
 import { useStorageStore } from '@/stores/storage'
 import type { Board, BoardInput, PipelineStep } from '@/types/pipeline'
 
 export const useBoardsStore = defineStore('boards', () => {
+  const organizations = useOrganizationsStore()
   const boards = ref<Board[]>([])
   const loading = ref(false)
   const refreshing = ref(false)
@@ -26,11 +28,18 @@ export const useBoardsStore = defineStore('boards', () => {
       return
     }
 
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId) {
+      boards.value = []
+      return
+    }
+
     loading.value = true
     error.value = null
 
     try {
-      boards.value = await api.fetchBoards()
+      boards.value = await api.fetchBoards(organizationId)
       initialized.value = true
     } catch (caught) {
       error.value = errorMessage(caught)
@@ -55,8 +64,10 @@ export const useBoardsStore = defineStore('boards', () => {
       local.department = remoteBoard.department
       local.openPositions = remoteBoard.openPositions
       local.deadline = remoteBoard.deadline
+      local.updatedAt = remoteBoard.updatedAt
       local.jobSpecPath = remoteBoard.jobSpecPath
       local.jobSpecName = remoteBoard.jobSpecName
+      local.fitWeights = remoteBoard.fitWeights
       local.steps = remoteBoard.steps
 
       const existing = new Map(local.candidates.map((candidate) => [candidate.id, candidate]))
@@ -84,14 +95,16 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function refresh(): Promise<void> {
-    if (!initialized.value || refreshing.value) {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!initialized.value || refreshing.value || !organizationId) {
       return
     }
 
     refreshing.value = true
 
     try {
-      const remote = await api.fetchBoards()
+      const remote = await api.fetchBoards(organizationId)
       applyRemoteBoards(remote)
       error.value = null
     } catch (caught) {
@@ -102,11 +115,18 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function createBoard(input: BoardInput): Promise<Board | undefined> {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId) {
+      error.value = 'Select an organization before creating a board.'
+      return undefined
+    }
+
     loading.value = true
     error.value = null
 
     try {
-      const board = await api.createBoard(input)
+      const board = await api.createBoard(organizationId, input)
       boards.value = [...boards.value, board]
       return board
     } catch (caught) {
@@ -118,14 +138,21 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function updateBoard(id: string, input: Partial<BoardInput>): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId) {
+      return false
+    }
+
     error.value = null
 
     try {
-      await api.updateBoard(id, input)
+      await api.updateBoard(organizationId, id, input)
       const board = boardById(id)
 
       if (board) {
         Object.assign(board, input)
+        board.updatedAt = new Date().toISOString()
       }
 
       return true
@@ -136,6 +163,12 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function deleteBoard(id: string): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
+
+    if (!organizationId) {
+      return false
+    }
+
     error.value = null
     const board = boardById(id)
     const cvPaths =
@@ -146,7 +179,7 @@ export const useBoardsStore = defineStore('boards', () => {
     const candidateIds = board?.candidates.map((candidate) => candidate.id) ?? []
 
     try {
-      await api.deleteBoard(id)
+      await api.deleteBoard(organizationId, id)
       boards.value = boards.value.filter((item) => item.id !== id)
       useApplicantsStore().forgetCandidates(candidateIds)
       useApplicantActivityStore().forgetCandidates(candidateIds)
@@ -161,15 +194,16 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function addColumn(boardId: string, name: string): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     error.value = null
     const board = boardById(boardId)
 
-    if (!board) {
+    if (!organizationId || !board) {
       return false
     }
 
     try {
-      const column = await api.addBoardColumn(boardId, name.trim())
+      const column = await api.addBoardColumn(organizationId, boardId, name.trim())
       const position = board.steps.reduce((max, step) => Math.max(max, step.position), -1) + 1
       board.steps = [...board.steps, { ...column, position }].sort(
         (a, b) => a.position - b.position,
@@ -182,16 +216,17 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function renameColumn(boardId: string, stepId: string, name: string): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     error.value = null
     const board = boardById(boardId)
     const step = board?.steps.find((item) => item.id === stepId)
 
-    if (!board || !step) {
+    if (!organizationId || !board || !step) {
       return false
     }
 
     try {
-      await api.renameBoardColumn(stepId, name.trim())
+      await api.renameBoardColumn(organizationId, stepId, name.trim())
       step.name = name.trim()
       return true
     } catch (caught) {
@@ -201,11 +236,18 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function reorderColumns(boardId: string, stepIds: string[]): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     error.value = null
     const board = boardById(boardId)
     const first = board?.steps[0]
 
-    if (!board || !first || stepIds[0] !== first.id || stepIds.length !== board.steps.length) {
+    if (
+      !organizationId ||
+      !board ||
+      !first ||
+      stepIds[0] !== first.id ||
+      stepIds.length !== board.steps.length
+    ) {
       error.value = 'The first column must stay first.'
       return false
     }
@@ -219,7 +261,7 @@ export const useBoardsStore = defineStore('boards', () => {
     }
 
     try {
-      await api.reorderBoardColumns(boardId, stepIds)
+      await api.reorderBoardColumns(organizationId, boardId, stepIds)
       const steps = ordered as PipelineStep[]
       steps.forEach((step, position) => {
         step.position = position
@@ -233,10 +275,15 @@ export const useBoardsStore = defineStore('boards', () => {
   }
 
   async function deleteColumn(boardId: string, stepId: string): Promise<boolean> {
+    const organizationId = organizations.activeOrganizationId
     error.value = null
     const board = boardById(boardId)
     const step = board?.steps.find((item) => item.id === stepId)
     const first = board?.steps[0]
+
+    if (!organizationId) {
+      return false
+    }
 
     if (!board || !step || !first || first.id === stepId) {
       error.value = 'The first stage cannot be deleted.'
@@ -244,7 +291,7 @@ export const useBoardsStore = defineStore('boards', () => {
     }
 
     try {
-      await api.deleteBoardColumn(stepId)
+      await api.deleteBoardColumn(organizationId, stepId)
       const now = new Date().toISOString()
       board.candidates.forEach((candidate) => {
         if (candidate.stepId === stepId) {

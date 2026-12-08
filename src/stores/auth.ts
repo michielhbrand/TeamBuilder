@@ -10,13 +10,7 @@ import {
   initialAuthTokenHash,
   type AuthLinkType,
 } from '@/lib/auth-link'
-import { useApplicantActivityStore } from '@/stores/applicant-activity'
-import { useApplicantsStore } from '@/stores/applicants'
-import { useBoardsStore } from '@/stores/boards'
-import { useFitStore } from '@/stores/fit'
-import { useHistoryStore } from '@/stores/history'
-import { useStorageStore } from '@/stores/storage'
-import { useUndoStore } from '@/stores/undo'
+import { resetWorkspace } from '@/lib/reset-workspace'
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -90,16 +84,6 @@ export const useAuthStore = defineStore('auth', () => {
   const fullNameRequired = computed(() => isAuthenticated.value && !fullName.value)
   const actorName = computed(() => fullName.value || user.value?.email || DEFAULT_ACTOR_NAME)
   let unsubscribe: (() => void) | undefined
-
-  function resetWorkspace(): void {
-    useBoardsStore().reset()
-    useApplicantsStore().reset()
-    useApplicantActivityStore().reset()
-    useStorageStore().reset()
-    useFitStore().reset()
-    useHistoryStore().reset()
-    useUndoStore().reset()
-  }
 
   async function initialize(): Promise<void> {
     if (initialized.value) {
