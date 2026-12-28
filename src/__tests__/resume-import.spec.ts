@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { stripPageFurniture } from '@/lib/pdf-text'
 import {
   extractApplicantDraft,
   mergeApplicantDraft,
@@ -7,6 +8,14 @@ import {
   type ApplicantDraftField,
   type ApplicantFormValues,
 } from '@/lib/resume-import'
+
+function combineForTest(texts: string[]): string {
+  return stripPageFurniture(
+    texts.map((text, index) => ({ pageNumber: index + 1, text, scanned: false })),
+  )
+    .map((page) => page.text)
+    .join('\n')
+}
 
 const CV = `
 AMARA OKAFOR
@@ -264,6 +273,131 @@ BSc Computer Science University of Cape Town
     const draft = extractApplicantDraft('Phone: +44 (0)20 7946 0958\nName: Alex Kim')
 
     expect(draft.phone).toBe('4402079460958')
+  })
+
+  it('does not treat sentences that start with a heading word as headings', () => {
+    const draft = extractApplicantDraft(`
+Jane Doe
+jane@example.com
+
+Experience
+Engineer, Acme
+2019 - 2021
+Experience in building data pipelines and APIs.
+Skills in leadership and mentoring were applied daily.
+Analyst, Beta
+2021 - 2023
+Built dashboards.
+`)
+
+    expect(draft.experience).toHaveLength(2)
+    expect(draft.experience[0]?.description).toContain('Experience in building data pipelines')
+    expect(draft.experience[1]).toMatchObject({ title: 'Analyst', organization: 'Beta' })
+  })
+
+  it('collects entries from repeated and split sections', () => {
+    const draft = extractApplicantDraft(`
+Jane Doe
+jane@example.com
+
+Work Experience
+Engineer, Acme
+2019 - 2021
+
+Skills
+Figma, React
+
+Work Experience (continued)
+Analyst, Beta
+2017 - 2019
+
+Education
+BSc Computer Science, University of Cape Town
+2013 - 2016
+`)
+
+    expect(draft.experience.map((entry) => entry.title)).toEqual(['Engineer', 'Analyst'])
+    expect(draft.education).toHaveLength(1)
+    expect(draft.skills).toEqual(['Figma', 'React'])
+  })
+
+  it('recognises extra heading synonyms', () => {
+    const draft = extractApplicantDraft(`
+Jane Doe
+jane@example.com
+
+Professional Background
+Engineer, Acme
+2019 - 2021
+
+Education and Training
+BSc Computer Science, University of Cape Town
+2013 - 2016
+`)
+
+    expect(draft.experience).toHaveLength(1)
+    expect(draft.education).toHaveLength(1)
+  })
+
+  it('joins a date range wrapped over two lines', () => {
+    const draft = extractApplicantDraft(`
+Experience
+Engineer, Acme
+Jan 2019 –
+Dec 2021
+Built the platform.
+`)
+
+    expect(draft.experience[0]).toMatchObject({
+      title: 'Engineer',
+      organization: 'Acme',
+      start: '2019-01',
+      end: '2021-12',
+    })
+  })
+
+  it('treats "to date" as a current role and reads month-dash-year dates', () => {
+    const draft = extractApplicantDraft(`
+Experience
+Engineer, Acme
+Mar-2020 to date
+Analyst, Beta
+Jan-18 – Dec-19
+`)
+
+    expect(draft.experience[0]).toMatchObject({ start: '2020-03', current: true })
+    expect(draft.experience[1]).toMatchObject({ start: '2018-01', end: '2019-12' })
+  })
+
+  it('reads education that only has a graduation year', () => {
+    const draft = extractApplicantDraft(`
+Education
+BCom Accounting, University of Pretoria 2012
+Matric, Pretoria High School 2008
+`)
+
+    expect(draft.education).toHaveLength(2)
+    expect(draft.education[0]).toMatchObject({
+      title: 'BCom Accounting',
+      organization: 'University of Pretoria',
+      end: '2012-12',
+    })
+  })
+
+  it('reads a multi-page CV once page headers, footers and numbers are removed', () => {
+    const header = 'Jane Doe - Curriculum Vitae'
+    const draft = extractApplicantDraft(
+      combineForTest([
+        `${header}\njane@example.com\nWork Experience\nEngineer, Acme\n2019 - 2021\nBuilt things.\nPage 1 of 2`,
+        `${header}\nAnalyst, Beta\n2017 - 2019\nEducation\nBSc Computer Science, University of Cape Town\n2013 - 2016\nPage 2 of 2`,
+      ]),
+    )
+
+    expect(draft.name).toBe('Jane Doe')
+    expect(draft.experience.map((entry) => entry.title)).toEqual(['Engineer', 'Analyst'])
+    expect(draft.education).toHaveLength(1)
+    expect(JSON.stringify(draft)).not.toContain('Page 2 of 2')
+    expect(JSON.stringify(draft.experience)).not.toContain('Curriculum Vitae')
   })
 
   it('reports missing key fields', () => {

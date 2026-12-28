@@ -454,9 +454,26 @@ from an explicit label or the latest/current experience entry, and duplicate ent
 collapsed. Extracted entries populate the create dialog's timelines immediately but remain
 editable and are marked as filled from the CV.
 
-Pages with little or no text are treated as scanned. When key fields are still missing, the
-importer lazy-loads Tesseract.js (`eng`) and OCRs at most the first three scanned pages,
-starting with page one. OCR runs in a Web Worker with one page rendered at a time, reports
+Text is read by position, not in the order the PDF stores it. `src/lib/pdf-layout.ts` groups
+text items into rows by their y coordinate, then looks for a vertical gutter that most rows
+respect and where the right column starts at a consistent x. That is the shape a Word table
+produces when exported to PDF. With a gutter, a date-only column is appended to the matching row
+of the other column ("Engineer, Acme 2019 – 2021"), a section-label column is placed above its
+content, and any other split is read left column first, then right. Rows spanning the whole width
+(the name header) end a two-column zone, and pages with no consistent gutter keep their original
+single-column reading.
+
+Before parsing, page numbers ("Page 2 of 3") and header/footer lines repeated across pages are
+removed, and pages are joined with a single newline so an entry that crosses a page break stays
+together. A line is a section heading only when the whole line (ignoring a trailing colon or
+"continued") matches the heading vocabulary, so body text such as "Experience in building APIs"
+no longer ends a section. All matching sections are collected, a date range wrapped over two
+lines is joined, and `to date`, `Mar-2020`, and a lone graduation year (education only) are
+understood. Up to 20 entries are kept per section.
+
+Pages with little or no text, after furniture is removed, are treated as scanned. When key
+fields or the education/experience sections are still missing, the importer lazy-loads
+Tesseract.js (`eng`) and OCRs at most the first six scanned pages, in page order. OCR runs in a Web Worker with one page rendered at a time, reports
 progress, and can be cancelled from the dialog. Page text is cached in IndexedDB by file
 hash so re-importing the same CV is instant. OCR assets are self-hosted under `public/ocr/`;
 `scripts/copy-ocr-assets.mjs` copies the pinned worker, LSTM WASM cores, and English

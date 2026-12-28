@@ -1,16 +1,15 @@
 import {
-  combinePdfPages as combinePages,
   extractPdfText,
   MIN_PDF_TEXT_LENGTH,
   normalizePdfText as normalizeText,
-  PDF_OCR_MAX_PAGES,
+  stripPageFurniture,
   type PdfPageText,
   type PdfTextProgress,
 } from '@/lib/pdf-text'
 import { createCareerEntry, entriesEqual, isEntryEmpty, isValidMonth } from '@/lib/career'
 import type { CareerEntry } from '@/types/pipeline'
 
-const MAX_IMPORTED_ENTRIES = 12
+const MAX_IMPORTED_ENTRIES = 20
 
 export type { PdfPageText }
 
@@ -51,10 +50,68 @@ export interface ApplicantImportResult {
   ocrUsed: boolean
 }
 
-export const OCR_MAX_PAGES = PDF_OCR_MAX_PAGES
+export const OCR_MAX_PAGES = 6
 
-const SECTION_HEADING_RE =
-  /^(education|academic background|academic qualifications|qualifications|work experience|professional experience|experience|employment history|employment|career history|work history|projects|personal projects|skills|technical skills|certifications|certificates|awards|achievements|accomplishments|honou?rs|publications|presentations|volunteer(?:ing)?|activities|leadership|memberships|licenses|training|languages|interests|references|summary|profile|about)\b/i
+const HEADING_PHRASES = [
+  'education',
+  'educational\\s+(?:background|qualifications?)',
+  'education\\s+history',
+  'academic(?:\\s+(?:background|qualifications?|history|record|profile))?',
+  'qualifications?',
+  'work\\s+experience',
+  'working\\s+experience',
+  'professional\\s+experience',
+  'relevant\\s+experience',
+  'related\\s+experience',
+  'industry\\s+experience',
+  'experience',
+  'employment(?:\\s+(?:history|record))?',
+  'career(?:\\s+(?:history|summary))?',
+  'work\\s+history',
+  'professional\\s+background',
+  'internships?',
+  'work\\s+placements?',
+  '(?:personal\\s+|selected\\s+|key\\s+)?projects',
+  '(?:(?:technical|core|key|professional|software|it)\\s+)?skills',
+  '(?:core\\s+)?competenc(?:y|ies)',
+  'tools',
+  'technologies',
+  'tech\\s+stack',
+  'certifications?',
+  'certificates?',
+  'awards?',
+  'achievements?',
+  'accomplishments?',
+  'honou?rs',
+  'publications?',
+  'presentations?',
+  'volunteer(?:ing)?(?:\\s+(?:experience|work))?',
+  'activities',
+  'extracurricular(?:\\s+activities)?',
+  'leadership',
+  'memberships?',
+  'licen[cs]es?',
+  'training',
+  'courses',
+  'languages',
+  'interests',
+  'hobbies',
+  'references?',
+  '(?:professional\\s+|personal\\s+|executive\\s+)?summary',
+  '(?:professional\\s+|personal\\s+)?profile',
+  'personal\\s+(?:details|information)',
+  'contact(?:\\s+(?:details|information))?',
+  'about(?:\\s+me)?',
+  '(?:career\\s+)?objective',
+  'declaration',
+]
+
+const HEADING_PHRASE = `(?:${HEADING_PHRASES.join('|')})`
+
+const HEADING_RE = new RegExp(
+  `^${HEADING_PHRASE}(?:\\s*(?:&|\\+|/|,|\\band\\b)\\s*${HEADING_PHRASE})*$`,
+  'i',
+)
 
 const ROLE_KEYWORDS =
   /\b(engineer|developer|designer|manager|analyst|consultant|director|specialist|officer|architect|scientist|recruiter|marketer|marketing|sales|operations|lead|head|founder|intern|student|professor|teacher|accountant|attorney|lawyer|nurse|doctor|technician|coordinator|administrator|associate|executive|producer|editor|writer|researcher)\b/i
@@ -70,17 +127,36 @@ const YEAR_PATTERN = '(?:19|20)\\d{2}'
 const DATE_POINT_PATTERN = [
   `${YEAR_PATTERN}[-/.](?:0?[1-9]|1[0-2])(?!\\d)`,
   `(?:${MONTH_PATTERN})\\s*,?\\s*${YEAR_PATTERN}`,
+  `(?:${MONTH_PATTERN})[-/]${YEAR_PATTERN}`,
   `(?:${MONTH_PATTERN})\\s*,?\\s*['’]\\s*\\d{2}(?!\\d)`,
+  `(?:${MONTH_PATTERN})[-/]\\d{2}(?!\\d)`,
   YEAR_PATTERN,
   `(?:0?[1-9]|1[0-2])[/.]${YEAR_PATTERN}`,
   `(?:0?[1-9]|1[0-2])[/.]\\d{2}`,
-  `(?:present|current|ongoing|now|today)`,
+  `(?:present|current|ongoing|now|today|(?:to|till|until)\\s+date)`,
 ].join('|')
 
+const END_POINT_PATTERN = `${DATE_POINT_PATTERN}|date\\b`
+
+const RANGE_SEPARATOR = '(?:-|–|—|\\bto\\b|\\buntil\\b|\\btill\\b)'
+
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_POINT_PATTERN})\\s*(?:-|–|—|\\bto\\b|\\buntil\\b)\\s*(${DATE_POINT_PATTERN})`,
+  `(${DATE_POINT_PATTERN})\\s*${RANGE_SEPARATOR}\\s*(${END_POINT_PATTERN})`,
   'i',
 )
+
+const WRAPPED_START_RE = new RegExp(`(?:${DATE_POINT_PATTERN})\\s*${RANGE_SEPARATOR}\\s*$`, 'i')
+const WRAPPED_END_RE = new RegExp(`^(?:${END_POINT_PATTERN})(?!\\w)`, 'i')
+const WRAPPED_TAIL_RE = new RegExp(`(?:${DATE_POINT_PATTERN})\\s*$`, 'i')
+const WRAPPED_CONTINUATION_RE = new RegExp(
+  `^${RANGE_SEPARATOR}\\s*(?:${END_POINT_PATTERN})(?!\\w)`,
+  'i',
+)
+
+const SINGLE_YEAR_RE = new RegExp(`(?:^|[\\s,(|·–—-])\\(?(${YEAR_PATTERN})\\)?\\s*$`)
+
+const YEAR_LABEL_RE =
+  /^(?:class of|graduated|graduation|completed|obtained|awarded|expected|year)[:\s]*$/i
 
 const SINCE_DATE_RE = new RegExp(`\\b(?:since|from)\\s+(${DATE_POINT_PATTERN})`, 'i')
 
@@ -97,20 +173,26 @@ function cleanLine(line: string): string {
     .trim()
 }
 
-function isHeading(line: string): boolean {
+function headingText(line: string): string {
   const value = cleanLine(line)
+    .replace(/^\d{1,2}[.)]\s+/, '')
+    .replace(/\s*(?:[-–—]\s*)?\(?\s*(?:continued|cont\.?)\s*\)?$/i, '')
+  const colon = value.indexOf(':')
+  const head = colon >= 0 ? value.slice(0, colon) : value
 
-  return (
-    SECTION_HEADING_RE.test(value) &&
-    value.length <= 50 &&
-    value.split(' ').length <= 6 &&
-    !/[.!?]$/.test(value)
-  )
+  return head.replace(/^[\s\-–—_|]+|[\s\-–—_|.]+$/g, '').trim()
+}
+
+function isHeading(line: string): boolean {
+  const text = headingText(line)
+  return text.length > 0 && text.length <= 60 && HEADING_RE.test(text)
 }
 
 function normalizedNameLine(line: string): string {
   return cleanLine(line)
     .replace(/^name\s*[:-]\s*/i, '')
+    .replace(/^(?:curriculum vitae|resume|cv)\s*[-–—|:]\s*/i, '')
+    .replace(/\s*[-–—|:,]\s*(?:curriculum vitae|resume|cv)$/i, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -286,27 +368,22 @@ function sectionBounds(lines: string[]): Array<{ start: number; end: number }> {
 }
 
 function extractSectionLines(lines: string[], matcher: RegExp): string[] {
-  const bounds = sectionBounds(lines)
+  const collected: string[] = []
 
-  for (const bound of bounds) {
+  for (const bound of sectionBounds(lines)) {
     const startLine = lines[bound.start]
 
-    if (!startLine) {
+    if (!startLine || !matcher.test(headingText(startLine))) {
       continue
     }
 
     const heading = cleanLine(startLine)
-
-    if (!matcher.test(heading)) {
-      continue
-    }
-
     const inline = heading.includes(':') ? heading.slice(heading.indexOf(':') + 1).trim() : ''
     const body = lines.slice(bound.start + 1, bound.end).map(cleanLine)
-    return [inline, ...body]
+    collected.push(inline, ...body)
   }
 
-  return []
+  return collected
 }
 
 interface ResumeDateRange {
@@ -343,12 +420,12 @@ type ResumeSectionKind = 'education' | 'experience'
 function formatDateToken(value: string): string {
   const cleaned = value.replace(/\s+/g, ' ').trim()
 
-  if (/^(?:present|current|now|today)$/i.test(cleaned)) {
-    return 'Present'
-  }
-
   if (/^ongoing$/i.test(cleaned)) {
     return 'Ongoing'
+  }
+
+  if (isCurrentDateToken(cleaned)) {
+    return 'Present'
   }
 
   return cleaned.replace(
@@ -358,7 +435,9 @@ function formatDateToken(value: string): string {
 }
 
 function isCurrentDateToken(value: string): boolean {
-  return /^(?:present|current|ongoing|now|today)$/i.test(value.trim())
+  return /^(?:present|current|ongoing|now|today|date|(?:to|till|until)\s+date)$/i.test(
+    value.replace(/\s+/g, ' ').trim(),
+  )
 }
 
 function dateYear(value: string): number | null {
@@ -418,7 +497,7 @@ function toMonthValue(token: string, edge: 'start' | 'end'): string {
   let year = dateYear(cleaned)
 
   if (year === null && named >= 0) {
-    const short = cleaned.match(/['’]\s*(\d{2})(?!\d)/)
+    const short = cleaned.match(/(?:['’]\s*|[-/])(\d{2})(?!\d)/)
 
     if (short?.[1]) {
       const raw = Number(short[1])
@@ -495,7 +574,66 @@ function parseSinceDate(line: string): ResumeDateRange | null {
   }
 }
 
-function findDatedResumeLines(lines: string[]): DatedResumeLine[] {
+function parseSingleYear(line: string): { range: ResumeDateRange; before: string } | null {
+  const match = line.match(SINGLE_YEAR_RE)
+
+  if (!match?.[1] || match.index === undefined) {
+    return null
+  }
+
+  const before = line
+    .slice(0, match.index)
+    .trim()
+    .replace(/[\s,;·|–—-]+$/, '')
+  const labelOnly = !before || YEAR_LABEL_RE.test(before)
+
+  if (!labelOnly && !looksLikeEducationTitle(before) && !looksLikeInstitution(before)) {
+    return null
+  }
+
+  const year = Number(match[1])
+
+  return {
+    range: {
+      start: '',
+      end: match[1],
+      label: match[1],
+      startYear: null,
+      endYear: year,
+      startMonth: '',
+      endMonth: formatMonthValue(year, 12),
+      current: false,
+    },
+    before: labelOnly ? '' : before,
+  }
+}
+
+function joinWrappedDateRanges(lines: string[]): string[] {
+  const joined: string[] = []
+
+  for (let index = 0; index < lines.length; index += 1) {
+    let line = lines[index] ?? ''
+    const next = lines[index + 1] ?? ''
+
+    if (
+      line &&
+      next &&
+      ((WRAPPED_START_RE.test(line) && WRAPPED_END_RE.test(next)) ||
+        (!DATE_RANGE_RE.test(line) &&
+          WRAPPED_TAIL_RE.test(line) &&
+          WRAPPED_CONTINUATION_RE.test(next)))
+    ) {
+      line = `${line} ${next}`
+      index += 1
+    }
+
+    joined.push(line)
+  }
+
+  return joined
+}
+
+function findDatedResumeLines(lines: string[], kind: ResumeSectionKind): DatedResumeLine[] {
   const dated: DatedResumeLine[] = []
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -519,6 +657,16 @@ function findDatedResumeLines(lines: string[]): DatedResumeLine[] {
       before: line.slice(0, match.index).trim(),
       after: line.slice(match.index + match[0].length).trim(),
     })
+  }
+
+  if (!dated.length && kind === 'education') {
+    for (let index = 0; index < lines.length; index += 1) {
+      const single = lines[index] ? parseSingleYear(lines[index] ?? '') : null
+
+      if (single) {
+        dated.push({ index, range: single.range, before: single.before, after: '' })
+      }
+    }
   }
 
   return dated
@@ -576,13 +724,25 @@ function findTitleIndex(
   return role ?? candidates[0] ?? dateIndex
 }
 
+function startsWithDate(item: DatedResumeLine, kind: ResumeSectionKind): boolean {
+  if (!isNoiseText(item.before) || isNoiseText(item.after)) {
+    return false
+  }
+
+  const after = cleanLine(item.after)
+
+  return kind === 'education'
+    ? looksLikeEducationTitle(after) || looksLikeInstitution(after)
+    : looksLikeRole(after) || after.includes(',')
+}
+
 function parseDatedResumeEntries(
   lines: string[],
   dated: DatedResumeLine[],
   kind: ResumeSectionKind,
 ): ResumeEntry[] {
   const titleIndices = dated.map((item, index) => {
-    if (!isNoiseText(item.before)) {
+    if (!isNoiseText(item.before) || startsWithDate(item, kind)) {
       return item.index
     }
 
@@ -596,11 +756,14 @@ function parseDatedResumeEntries(
     const titleIndex = titleIndices[index] ?? item.index
     const nextTitleIndex = titleIndices[index + 1] ?? lines.length
     const inlineTitle = !isNoiseText(item.before)
+    const dateFirst = !inlineTitle && startsWithDate(item, kind)
     const rawTitle = inlineTitle
       ? item.before
-      : titleIndex === item.index
-        ? ''
-        : (lines[titleIndex] ?? '')
+      : dateFirst
+        ? item.after
+        : titleIndex === item.index
+          ? ''
+          : (lines[titleIndex] ?? '')
     const titleParts = [rawTitle]
     let detailStartIndex = titleIndex + 1
     const details: string[] = []
@@ -711,8 +874,8 @@ function parseUndatedResumeEntries(lines: string[], kind: ResumeSectionKind): Re
 }
 
 function parseResumeEntries(lines: string[], kind: ResumeSectionKind): ResumeEntry[] {
-  const cleaned = lines.map(cleanLine)
-  const dated = findDatedResumeLines(cleaned)
+  const cleaned = joinWrappedDateRanges(lines.map(cleanLine))
+  const dated = findDatedResumeLines(cleaned, kind)
 
   if (dated.length) {
     return parseDatedResumeEntries(cleaned, dated, kind)
@@ -966,10 +1129,10 @@ function extractSkills(lines: string[]): string[] {
 export function extractApplicantDraft(text: string, filename = ''): ApplicantDraft {
   const normalized = normalizeText(text)
   const lines = normalized.split('\n')
-  const educationLines = extractSectionLines(lines, /^education|academic|qualification/i)
+  const educationLines = extractSectionLines(lines, /education|academic|qualification/i)
   const experienceLines = extractSectionLines(
     lines,
-    /^(work experience|professional experience|experience|employment|career|work history)/i,
+    /^(?:work experience|working experience|professional experience|relevant experience|related experience|industry experience|experience|employment|career history|career$|work history|professional background|internships?|work placements?)/i,
   )
   const education = formatEducationSection(educationLines)
   const experience = formatExperienceSection(experienceLines)
@@ -988,6 +1151,17 @@ export function extractApplicantDraft(text: string, filename = ''): ApplicantDra
 
 export function missingKeyFields(draft: ApplicantDraft): boolean {
   return !draft.name || (!draft.email && !draft.phone)
+}
+
+function missingCareerSections(draft: ApplicantDraft): boolean {
+  return !draft.education.length || !draft.experience.length
+}
+
+function joinCvPages(pages: PdfPageText[]): string {
+  return stripPageFurniture(pages)
+    .map((page) => page.text)
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function mergeApplicantDraft(
@@ -1062,13 +1236,18 @@ export async function importApplicantFromPdf(
         return false
       }
 
-      const currentDraft = extractApplicantDraft(text, file.name)
+      const currentDraft = extractApplicantDraft(joinCvPages(pages), file.name)
       const textLayer = text.replace(/\s/g, '')
-      return !textLayer || textLayer.length < MIN_PDF_TEXT_LENGTH || missingKeyFields(currentDraft)
+      return (
+        !textLayer ||
+        textLayer.length < MIN_PDF_TEXT_LENGTH ||
+        missingKeyFields(currentDraft) ||
+        missingCareerSections(currentDraft)
+      )
     },
     onProgress: options.onProgress,
     onPages: (pages, ocrUsed) => {
-      draft = extractApplicantDraft(combinePages(pages), file.name)
+      draft = extractApplicantDraft(joinCvPages(pages), file.name)
       options.onDraft?.(draft, ocrUsed ? 'ocr' : 'text')
     },
   })
