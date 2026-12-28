@@ -1,5 +1,6 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { layoutText, type LayoutItem } from '@/lib/pdf-layout'
 
 export interface PdfPageText {
   pageNumber: number
@@ -75,6 +76,69 @@ export function pageLooksScanned(text: string): boolean {
   return normalizePdfText(text).replace(/\s/g, '').length < 24
 }
 
+const PAGE_NUMBER_RE = /^(?:page\s*)?\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?$/i
+const PAGE_EDGE_LINES = 3
+const PAGE_FURNITURE_MAX_LENGTH = 80
+
+function furnitureKey(line: string): string {
+  return line.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+function edgeLineIndexes(lines: string[]): Set<number> {
+  const filled = lines.flatMap((line, index) => (line.trim() ? [index] : []))
+  return new Set([...filled.slice(0, PAGE_EDGE_LINES), ...filled.slice(-PAGE_EDGE_LINES)])
+}
+
+export function stripPageFurniture(pages: PdfPageText[], keepFirst = true): PdfPageText[] {
+  const lines = pages.map((page) => page.text.split('\n'))
+  const edges = lines.map(edgeLineIndexes)
+  const seenOn = new Map<string, number[]>()
+
+  lines.forEach((pageLines, pageIndex) => {
+    for (const index of edges[pageIndex] ?? []) {
+      const line = pageLines[index]?.trim() ?? ''
+
+      if (!line || line.length > PAGE_FURNITURE_MAX_LENGTH || PAGE_NUMBER_RE.test(line)) {
+        continue
+      }
+
+      const key = furnitureKey(line)
+      const found = seenOn.get(key) ?? []
+
+      if (!found.includes(pageIndex)) {
+        found.push(pageIndex)
+      }
+
+      seenOn.set(key, found)
+    }
+  })
+
+  return pages.map((page, pageIndex) => {
+    const edge = edges[pageIndex] ?? new Set<number>()
+    const kept = (lines[pageIndex] ?? []).filter((line, index) => {
+      if (!edge.has(index)) {
+        return true
+      }
+
+      const value = line.trim()
+
+      if (PAGE_NUMBER_RE.test(value)) {
+        return false
+      }
+
+      const found = seenOn.get(furnitureKey(value))
+
+      if (!found || found.length < 2) {
+        return true
+      }
+
+      return keepFirst && found[0] === pageIndex
+    })
+
+    return { ...page, text: kept.join('\n').trim() }
+  })
+}
+
 interface TextItemLike {
   str?: string
   hasEOL?: boolean
@@ -82,7 +146,34 @@ interface TextItemLike {
   transform?: number[]
 }
 
+function placeItems(items: TextItemLike[]): LayoutItem[] | null {
+  const placed: LayoutItem[] = []
+
+  for (const item of items) {
+    if (typeof item.str !== 'string' || !item.str.trim()) {
+      continue
+    }
+
+    const x = item.transform?.[4]
+    const y = item.transform?.[5]
+
+    if (typeof x !== 'number' || typeof y !== 'number') {
+      return null
+    }
+
+    placed.push({ str: item.str, x, xEnd: x + (item.width ?? 0), y })
+  }
+
+  return placed.length ? placed : null
+}
+
 function textFromItems(items: TextItemLike[]): string {
+  const placed = placeItems(items)
+
+  if (placed) {
+    return normalizePdfText(layoutText(placed))
+  }
+
   let output = ''
   let lastY: number | null = null
   let lastXEnd: number | null = null
@@ -139,6 +230,14 @@ async function readPageTexts(doc: PDFDocumentProxy, signal?: AbortSignal): Promi
 
     pages.push({ pageNumber, text, scanned: pageLooksScanned(text) })
   }
+
+  stripPageFurniture(pages, false).forEach((clean, index) => {
+    const page = pages[index]
+
+    if (page) {
+      page.scanned = pageLooksScanned(clean.text)
+    }
+  })
 
   return pages
 }

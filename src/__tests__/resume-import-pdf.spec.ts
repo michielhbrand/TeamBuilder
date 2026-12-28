@@ -116,6 +116,46 @@ describe('resume import PDF orchestration', () => {
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
   })
 
+  it('runs OCR for a scanned later page when the text pages hold no education or experience', async () => {
+    const recognize = vi.fn<(...args: unknown[]) => unknown>().mockResolvedValue({
+      data: {
+        text: 'Work Experience\nEngineer, Acme\n2019 - 2021\nEducation\nBSc Computer Science, University of Cape Town\n2013 - 2016',
+      },
+    })
+    const terminate = vi.fn<(...args: unknown[]) => unknown>().mockResolvedValue(undefined)
+
+    mocks.getDocument.mockReturnValue(
+      makeLoadingTask([
+        'Jane Doe\njane@example.com\n+27 82 555 0100\nProfile\nExperienced engineer with a long track record of building reliable software for banks and retailers across Africa.',
+        '',
+      ]),
+    )
+    mocks.createWorker.mockResolvedValue({ recognize, terminate })
+
+    const result = await importApplicantFromPdf(pdfFile())
+
+    expect(result.ocrUsed).toBe(true)
+    expect(recognize).toHaveBeenCalledOnce()
+    expect(result.draft.experience).toHaveLength(1)
+    expect(result.draft.education).toHaveLength(1)
+  })
+
+  it('skips OCR when every page has a text layer', async () => {
+    mocks.getDocument.mockReturnValue(
+      makeLoadingTask([
+        'Jane Doe\njane@example.com\nWork Experience\nEngineer, Acme\n2019 - 2021\nPage 1 of 2',
+        'Education\nBSc Computer Science, University of Cape Town\n2013 - 2016\nPage 2 of 2',
+      ]),
+    )
+
+    const result = await importApplicantFromPdf(pdfFile())
+
+    expect(result.ocrUsed).toBe(false)
+    expect(mocks.createWorker).not.toHaveBeenCalled()
+    expect(result.draft.experience).toHaveLength(1)
+    expect(result.draft.education).toHaveLength(1)
+  })
+
   it('runs background OCR for scanned pages and reports progress', async () => {
     const recognize = vi.fn<(...args: unknown[]) => unknown>().mockResolvedValue({
       data: {

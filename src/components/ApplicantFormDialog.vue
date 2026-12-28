@@ -214,9 +214,16 @@ async function handleCv(file: File): Promise<void> {
 
     importing.value = false
     importProgress.value = 100
-    importStatus.value = autoFilled.size
-      ? 'Details filled from the CV. Review and edit anything.'
-      : 'No details could be read from this PDF. Enter them manually.'
+    const notFound = [
+      !autoFilled.has('experience') && !form.experience.length ? 'work experience' : '',
+      !autoFilled.has('education') && !form.education.length ? 'education' : '',
+    ].filter(Boolean)
+
+    importStatus.value = !autoFilled.size
+      ? 'No details could be read from this PDF. Enter them manually.'
+      : notFound.length
+        ? `Details filled from the CV. No ${notFound.join(' or ')} found, so add it manually if needed.`
+        : 'Details filled from the CV. Review and edit anything.'
   } catch (error) {
     if (run !== importRun) {
       return

@@ -508,7 +508,20 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   files never grow. Keep the same helper for new PDF upload paths.
 - Applicant CV autofill is entirely local. `src/lib/resume-import.ts` extracts the PDF text
   layer first, then lazy-loads Tesseract OCR for scanned pages. OCR runs in a Web Worker,
-  processes at most three pages, is cancellable, and caches page text in IndexedDB. Parsed
+  processes at most six pages, is cancellable, and caches page text in IndexedDB. It also runs
+  when any page is scanned and education or experience is still empty, not only when the
+  name or contact details are missing. Page numbers and header/footer lines repeated across
+  pages are removed (`stripPageFurniture` in `src/lib/pdf-text.ts`) before parsing, and pages
+  are joined with a single newline so entries continue across page breaks. Text is read by
+  position (`src/lib/pdf-layout.ts`): rows are rebuilt from item coordinates, and a consistent
+  vertical gutter splits a page into two columns (a Word table exported to PDF). A column made
+  of dates is appended to the matching row of the other column, a column made of section labels
+  is placed above it, and otherwise the left column is read before the right. Full-width rows
+  (the name header) stay in order, and pages without a consistent gutter are read as one
+  column. Section headings
+  must match the heading vocabulary exactly (a line such as "Experience in building APIs" is
+  body text), every matching section is collected (repeated or continued sections), and a date
+  range wrapped over two lines is joined. Parsed
   names are title-cased, emails are lowercased, and basics, education, and experience are
   returned as structured data (education: qualification, institution, start/end month, current
   flag, details; experience: role, company, start/end month, current flag, details). Start and
