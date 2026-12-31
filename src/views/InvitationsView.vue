@@ -48,10 +48,12 @@ async function takeOwnership(organizationId: string): Promise<void> {
 
 <template>
   <AppShell>
-    <PageHeader title="Invitations" />
+    <PageHeader narrow title="Invitations" />
 
-    <v-alert v-if="admin.error" class="mb-6" type="error">{{ admin.error }}</v-alert>
-    <v-alert v-else-if="admin.notice" class="mb-6" type="success">{{ admin.notice }}</v-alert>
+    <v-alert v-if="admin.error" class="account-alert mb-6" type="error">{{ admin.error }}</v-alert>
+    <v-alert v-else-if="admin.notice" class="account-alert mb-6" type="success">{{
+      admin.notice
+    }}</v-alert>
 
     <div class="account-column">
       <section

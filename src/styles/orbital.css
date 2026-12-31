@@ -632,9 +632,24 @@ body {
 }
 .account-column {
   display: flex;
+  width: 100%;
   max-width: 640px;
   flex-direction: column;
   gap: 24px;
+  margin-inline: auto;
+}
+
+.page-header--narrow,
+.account-alert {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.account-theme-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .account-panel-head {
@@ -1007,10 +1022,10 @@ body {
 .app-org-switcher {
   display: flex;
   min-width: 0;
-  max-width: 220px;
+  max-width: 280px;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
   border: 1px solid var(--orbital-line);
   border-radius: 999px;
   background: var(--orbital-surface);
@@ -1067,6 +1082,175 @@ body {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
+}
+
+.org-logo {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--orbital-line);
+  border-radius: var(--orbital-radius-sm);
+  background: var(--orbital-surface-2);
+  color: var(--orbital-accent-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Uploaded logos are drawn for light backgrounds, so they always sit on white. */
+.org-logo--image {
+  background: #ffffff;
+}
+
+.org-logo img {
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  object-fit: contain;
+}
+
+.org-logo--lg {
+  width: 72px;
+  height: 72px;
+  font-size: 1.25rem;
+}
+
+.org-logo--lg img {
+  padding: 8px;
+}
+
+.logo-field {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--orbital-line);
+  border-radius: var(--orbital-radius-sm);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.logo-field--editable {
+  border-style: dashed;
+  border-color: var(--orbital-line-input);
+}
+
+.logo-field--over {
+  border-color: var(--orbital-accent);
+  background: var(--orbital-accent-soft);
+}
+
+.logo-field__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.logo-field__copy strong {
+  color: var(--orbital-ink);
+  font-size: 0.94rem;
+}
+
+.logo-field__copy span {
+  color: var(--orbital-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.logo-field__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.orbital-btn.v-btn--variant-outlined.orbital-btn--danger {
+  border-color: var(--orbital-danger);
+  color: var(--orbital-danger);
+}
+
+.orbital-btn.v-btn--variant-outlined.orbital-btn--danger:hover,
+.orbital-btn.v-btn--variant-outlined.orbital-btn--danger:focus-visible {
+  border-color: var(--orbital-danger);
+  background: var(--orbital-danger-soft);
+  color: var(--orbital-danger);
+}
+
+.audit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-entry {
+  position: relative;
+  border-left: 1px solid var(--orbital-line);
+  padding: 0 0 12px 18px;
+}
+
+.audit-entry:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.audit-entry__dot {
+  position: absolute;
+  top: 6px;
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--orbital-accent);
+}
+
+.audit-entry__message {
+  margin: 0;
+  color: var(--orbital-ink);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.audit-entry__meta {
+  margin: 1px 0 0;
+  color: var(--orbital-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.audit-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--orbital-line);
+  padding-top: 12px;
+}
+
+.audit-pager__range {
+  color: var(--orbital-muted);
+  font-size: 0.8125rem;
+}
+
+.audit-pager__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .logo-field {
+    flex-wrap: wrap;
+  }
+
+  .logo-field__actions {
+    width: 100%;
+  }
 }
 
 /* Overview */

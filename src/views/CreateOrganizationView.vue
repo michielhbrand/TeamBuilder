@@ -34,7 +34,7 @@ async function submit(): Promise<void> {
 
 <template>
   <AppShell>
-    <PageHeader title="Create an organization" />
+    <PageHeader narrow title="Create an organization" />
 
     <div class="account-column">
       <section class="data-panel" aria-labelledby="create-title">

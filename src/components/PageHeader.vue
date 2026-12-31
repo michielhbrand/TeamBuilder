@@ -1,11 +1,12 @@
 <script setup lang="ts">
 defineProps<{
   title: string
+  narrow?: boolean
 }>()
 </script>
 
 <template>
-  <header class="page-header">
+  <header class="page-header" :class="{ 'page-header--narrow': narrow }">
     <div v-if="$slots.breadcrumb" class="page-header__breadcrumb">
       <slot name="breadcrumb" />
     </div>

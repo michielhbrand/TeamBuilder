@@ -414,6 +414,48 @@ describe('OrganizationSettingsView', () => {
     expect(confirm.attributes('disabled')).toBeUndefined()
   })
 
+  it('pages the recent changes eight at a time, fetching older ones on demand', async () => {
+    const entry = (id: number) => ({
+      id,
+      createdAt: '2026-01-02T10:00:00Z',
+      action: 'member_joined',
+      actorEmail: 'olive@example.com',
+      actorRole: 'owner',
+      targetEmail: null,
+      detail: {},
+    })
+
+    mocks.fetchAuditLog.mockResolvedValueOnce(Array.from({ length: 50 }, (_, i) => entry(100 - i)))
+    setRole('owner')
+    const wrapper = mountView(OrganizationSettingsView)
+    await flushPromises()
+
+    expect(wrapper.findAll('.audit-entry')).toHaveLength(8)
+    expect(wrapper.find('.audit-pager__range').text()).toBe('1–8')
+    expect(wrapper.find('button[aria-label="Newer changes"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('button[aria-label="Older changes"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.audit-pager__range').text()).toBe('9–16')
+    expect(mocks.fetchAuditLog).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a file that is not an SVG', async () => {
+    setRole('owner')
+    const wrapper = mountView(OrganizationSettingsView)
+    await flushPromises()
+    const upload = wrapper.find('input[type="file"]')
+    const text = new File(['hello'], 'logo.png', { type: 'image/png' })
+
+    Object.defineProperty(upload.element, 'files', { value: [text], configurable: true })
+    await upload.trigger('change')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('The logo must be an SVG file.')
+    expect(useMfaStore().ensureFreshConfirmation).not.toHaveBeenCalled()
+  })
+
   it('refuses an oversized logo before anything is sent', async () => {
     setRole('owner')
     const wrapper = mountView(OrganizationSettingsView)

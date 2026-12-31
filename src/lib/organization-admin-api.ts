@@ -242,10 +242,11 @@ export async function changeLogo(organizationId: string, svg: string | null): Pr
   )
 }
 
+// A blob URL, so the top bar logo keeps working after a signed URL would have expired.
 export async function fetchLogoUrl(organizationId: string): Promise<string | null> {
   const { data, error } = await supabase.storage
     .from('org-logos')
-    .createSignedUrl(`${organizationId}/logo.svg`, 120)
+    .download(`${organizationId}/logo.svg`)
 
-  return error ? null : (data?.signedUrl ?? null)
+  return error || !data ? null : URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }))
 }

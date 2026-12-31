@@ -161,9 +161,13 @@ async function confirmRemoveFactor(): Promise<void> {
 
 <template>
   <AppShell>
-    <PageHeader title="Account" />
+    <PageHeader narrow title="Account" />
 
-    <v-alert v-if="auth.error && !fullNameError && !passwordError" class="mb-6" type="error">
+    <v-alert
+      v-if="auth.error && !fullNameError && !passwordError"
+      class="account-alert mb-6"
+      type="error"
+    >
       {{ auth.error }}
     </v-alert>
 
@@ -370,18 +374,26 @@ async function confirmRemoveFactor(): Promise<void> {
             <h2 id="appearance-title" class="panel-title">Appearance</h2>
             <p class="account-panel-hint">Applies on this device.</p>
           </div>
-          <v-btn-toggle
-            v-model="themeName"
-            aria-label="Color theme"
-            color="primary"
-            density="comfortable"
-            divided
-            mandatory
-            variant="outlined"
-          >
-            <v-btn :value="lightThemeName" prepend-icon="mdi-white-balance-sunny">Light</v-btn>
-            <v-btn :value="darkThemeName" prepend-icon="mdi-weather-night">Dark</v-btn>
-          </v-btn-toggle>
+          <div class="account-theme-choice" role="group" aria-label="Color theme">
+            <v-btn
+              :aria-pressed="themeName === lightThemeName"
+              :color="themeName === lightThemeName ? 'primary' : undefined"
+              prepend-icon="mdi-white-balance-sunny"
+              :variant="themeName === lightThemeName ? 'tonal' : 'outlined'"
+              @click="themeName = lightThemeName"
+            >
+              Light
+            </v-btn>
+            <v-btn
+              :aria-pressed="themeName === darkThemeName"
+              :color="themeName === darkThemeName ? 'primary' : undefined"
+              prepend-icon="mdi-weather-night"
+              :variant="themeName === darkThemeName ? 'tonal' : 'outlined'"
+              @click="themeName = darkThemeName"
+            >
+              Dark
+            </v-btn>
+          </div>
         </div>
       </section>
 

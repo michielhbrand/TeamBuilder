@@ -217,7 +217,9 @@ Use `AuthShell` for `/`, `/forgot-password`, and `/set-password`.
 
 Use `AppShell` for `/overview`, `/boards`, `/boards/:boardId`, and `/account`.
 
-- `app-topbar` with `BrandMark` (no context line), the Overview / Boards navigation,
+- `app-topbar` with `BrandMark` (no context line), the organization switcher (the organization's
+  `OrganizationLogo` tile, name, and role; the tile falls back to initials, and an uploaded SVG always
+  sits on white), the Overview / Boards navigation,
   `ThemeToggle`, and the avatar account menu (Account and Sign out live there). No orbit rings
   and no footer.
 - `PageHeader` (`title` prop; slots `breadcrumb`, `title-adornment`, `meta`, `actions`) renders
@@ -227,10 +229,17 @@ Use `AppShell` for `/overview`, `/boards`, `/boards/:boardId`, and `/account`.
   It has a department chip row, six KPI cards, a needs-attention list beside the latest
   activity, a roles-by-deadline table, a "Hiring over time" band with two quarterly charts and
   "How long hires take", and a "One board in focus" band with a board picker.
+- Account, Members, Organization, Invitations, and Create organization pages are one 640px column
+  (`.account-column`) centred on the page; their `PageHeader` takes `narrow` and their alerts use
+  `.account-alert` so the title and messages line up with the column. The Organization page's logo is a
+  `.logo-field` (large preview, dashed drop target for owners, Replace / Remove buttons); Recent
+  changes is a compact `.audit-list` timeline (same dot-and-line style as the applicant Activity tab)
+  paged eight at a time with `.audit-pager`; Delete organization is an outlined
+  `.orbital-btn--danger` button that tints red on hover.
 - The Account page is one 640px column (`.account-column`) of four `.data-panel`s under a
   `PageHeader`: Profile (full name plus a read-only email with a lock icon), Password (new and
-  confirm in two columns, one column at `720px`), Appearance (a Light / Dark segmented control
-  that mirrors the top-bar toggle), and Signed in as (avatar, name, Sign out). Forms use
+  confirm in two columns, one column at `720px`), Appearance (two separate Light / Dark buttons,
+  12px apart, that mirror the top-bar toggle), and Signed in as (avatar, name, Sign out). Forms use
   `.account-form` with 16px between fields; Save changes and Update password are right-aligned
   and disabled until the form is dirty or valid. It shows no stat cards, user id, provider, or
   session expiry.

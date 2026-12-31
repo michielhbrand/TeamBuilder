@@ -31,6 +31,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   const pendingTransfers = ref<PendingTransfer[]>([])
   const deleted = ref<DeletedOrganization[]>([])
   const allowance = ref(0)
+  const logoUrl = ref<string | null>(null)
   const loading = ref(false)
   const busy = ref(false)
   const error = ref<string | null>(null)
@@ -44,6 +45,35 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
   function clearMessages(): void {
     error.value = null
     notice.value = null
+  }
+
+  function setLogoUrl(url: string | null): void {
+    if (logoUrl.value) {
+      URL.revokeObjectURL(logoUrl.value)
+    }
+
+    logoUrl.value = url
+  }
+
+  async function loadLogo(): Promise<void> {
+    const id = organizationId.value
+
+    if (!id) {
+      setLogoUrl(null)
+      return
+    }
+
+    const url = await api.fetchLogoUrl(id).catch(() => null)
+
+    if (id !== organizationId.value) {
+      if (url) {
+        URL.revokeObjectURL(url)
+      }
+
+      return
+    }
+
+    setLogoUrl(url)
   }
 
   async function loadOwn(): Promise<void> {
@@ -378,6 +408,7 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
 
   function reset(): void {
     epoch += 1
+    setLogoUrl(null)
     members.value = []
     invitations.value = []
     audit.value = []
@@ -401,11 +432,14 @@ export const useOrganizationAdminStore = defineStore('organization-admin', () =>
     pendingTransfers,
     deleted,
     allowance,
+    logoUrl,
     loading,
     busy,
     error,
     notice,
     clearMessages,
+    loadLogo,
+    setLogoUrl,
     loadOwn,
     loadOrganization,
     loadAudit,

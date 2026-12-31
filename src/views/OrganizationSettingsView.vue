@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import OrganizationLogo from '@/components/OrganizationLogo.vue'
 import PageHeader from '@/components/PageHeader.vue'
-import { fetchLogoUrl } from '@/lib/organization-admin-api'
+import { formatEventTime, formatRelativeTime } from '@/lib/applicant-events'
 import { useOrganizationAdminStore } from '@/stores/organization-admin'
 import { useOrganizationsStore } from '@/stores/organizations'
 import { useMfaStore } from '@/stores/mfa'
@@ -19,10 +20,14 @@ const name = ref(active.value?.name ?? '')
 const transferTarget = ref<string | null>(null)
 const confirmName = ref('')
 const deleteOpen = ref(false)
-const logoUrl = ref<string | null>(null)
 const logoBusy = ref(false)
 const logoError = ref('')
+const logoOver = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
+const auditPage = ref(0)
+const auditLoading = ref(false)
+
+const AUDIT_PAGE_SIZE = 8
 
 const renameDirty = computed(
   () => name.value.trim() !== (active.value?.name ?? '') && name.value.trim().length >= 2,
@@ -41,6 +46,16 @@ const deleteReady = computed(
     confirmName.value.trim() !== '',
 )
 
+const auditEntries = computed(() =>
+  admin.audit.slice(auditPage.value * AUDIT_PAGE_SIZE, (auditPage.value + 1) * AUDIT_PAGE_SIZE),
+)
+const auditFrom = computed(() => (admin.audit.length ? auditPage.value * AUDIT_PAGE_SIZE + 1 : 0))
+const auditTo = computed(() => auditPage.value * AUDIT_PAGE_SIZE + auditEntries.value.length)
+const auditHasPrevious = computed(() => auditPage.value > 0)
+const auditHasNext = computed(
+  () => (auditPage.value + 1) * AUDIT_PAGE_SIZE < admin.audit.length || !admin.auditExhausted,
+)
+
 watch(
   () => active.value?.name,
   (value) => {
@@ -48,31 +63,45 @@ watch(
   },
 )
 
-async function loadLogo(): Promise<void> {
-  logoUrl.value = active.value ? await fetchLogoUrl(active.value.id) : null
-}
-
 onMounted(async () => {
   admin.clearMessages()
   await Promise.all([
     admin.loadOrganization(),
     admin.loadOwn(),
     canManage.value ? admin.loadAudit() : Promise.resolve(),
+    admin.loadLogo(),
   ])
-  await loadLogo()
 })
 
 watch(
   () => active.value?.id,
-  () => void loadLogo(),
+  () => {
+    auditPage.value = 0
+  },
 )
 
-function day(value: string): string {
-  return value.slice(0, 10)
+function describe(action: string): string {
+  const text = action.replace(/_/g, ' ')
+
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function describe(action: string): string {
-  return action.replace(/_/g, ' ')
+async function nextAuditPage(): Promise<void> {
+  const next = auditPage.value + 1
+
+  if (next * AUDIT_PAGE_SIZE >= admin.audit.length && !admin.auditExhausted) {
+    auditLoading.value = true
+    await admin.loadAudit(true)
+    auditLoading.value = false
+  }
+
+  if (next * AUDIT_PAGE_SIZE < admin.audit.length) {
+    auditPage.value = next
+  }
+}
+
+function previousAuditPage(): void {
+  auditPage.value = Math.max(0, auditPage.value - 1)
 }
 
 async function rename(): Promise<void> {
@@ -105,8 +134,24 @@ async function onLogoPicked(event: Event): Promise<void> {
   const file = input.files?.[0]
 
   input.value = ''
+  await saveLogoFile(file)
+}
 
-  if (!file || !active.value) {
+async function onLogoDropped(event: DragEvent): Promise<void> {
+  logoOver.value = false
+
+  if (isOwner.value) {
+    await saveLogoFile(event.dataTransfer?.files?.[0])
+  }
+}
+
+async function saveLogoFile(file: File | undefined): Promise<void> {
+  if (!file || !active.value || !isOwner.value) {
+    return
+  }
+
+  if (!/\.svg$/i.test(file.name) && file.type !== 'image/svg+xml') {
+    logoError.value = 'The logo must be an SVG file.'
     return
   }
 
@@ -126,7 +171,7 @@ async function onLogoPicked(event: Event): Promise<void> {
     const { changeLogo } = await import('@/lib/organization-admin-api')
 
     await changeLogo(active.value.id, await file.text())
-    await loadLogo()
+    await admin.loadLogo()
   } catch (caught) {
     logoError.value = caught instanceof Error ? caught.message : 'The logo could not be saved.'
   } finally {
@@ -146,7 +191,7 @@ async function removeLogo(): Promise<void> {
     const { changeLogo } = await import('@/lib/organization-admin-api')
 
     await changeLogo(active.value.id, null)
-    logoUrl.value = null
+    admin.setLogoUrl(null)
   } catch (caught) {
     logoError.value = caught instanceof Error ? caught.message : 'The logo could not be removed.'
   } finally {
@@ -157,10 +202,12 @@ async function removeLogo(): Promise<void> {
 
 <template>
   <AppShell>
-    <PageHeader title="Organization" />
+    <PageHeader narrow title="Organization" />
 
-    <v-alert v-if="admin.error" class="mb-6" type="error">{{ admin.error }}</v-alert>
-    <v-alert v-else-if="admin.notice" class="mb-6" type="success">{{ admin.notice }}</v-alert>
+    <v-alert v-if="admin.error" class="account-alert mb-6" type="error">{{ admin.error }}</v-alert>
+    <v-alert v-else-if="admin.notice" class="account-alert mb-6" type="success">{{
+      admin.notice
+    }}</v-alert>
 
     <div v-if="active" class="account-column">
       <section class="data-panel" aria-labelledby="details-title">
@@ -196,22 +243,23 @@ async function removeLogo(): Promise<void> {
             </v-btn>
           </div>
 
-          <div class="account-row">
-            <span class="user-avatar account-avatar">
-              <img
-                v-if="logoUrl"
-                :alt="`${active.name} logo`"
-                height="40"
-                :src="logoUrl"
-                width="40"
-              />
-              <template v-else>{{ active.name.slice(0, 2).toUpperCase() }}</template>
-            </span>
-            <div class="account-signed">
+          <div
+            class="logo-field"
+            :class="{ 'logo-field--editable': isOwner, 'logo-field--over': logoOver }"
+            @dragleave="logoOver = false"
+            @dragover.prevent="logoOver = isOwner"
+            @drop.prevent="onLogoDropped"
+          >
+            <OrganizationLogo :name="active.name" size="lg" :url="admin.logoUrl" />
+            <div class="logo-field__copy">
               <strong>Logo</strong>
-              <span>An SVG file up to 100 KB. Scripts and links are removed or refused.</span>
+              <span v-if="isOwner">
+                Shown beside the organization name in the top bar. Drop an SVG here or choose a
+                file. Up to 100 KB; scripts and links are refused.
+              </span>
+              <span v-else>Shown beside the organization name in the top bar.</span>
             </div>
-            <span v-if="isOwner" class="account-actions">
+            <div v-if="isOwner" class="logo-field__actions">
               <input
                 ref="fileInput"
                 accept="image/svg+xml,.svg"
@@ -220,11 +268,18 @@ async function removeLogo(): Promise<void> {
                 type="file"
                 @change="onLogoPicked"
               />
-              <v-btn :loading="logoBusy" variant="outlined" @click="chooseLogo">Upload logo</v-btn>
-              <v-btn v-if="logoUrl" :disabled="logoBusy" variant="text" @click="removeLogo"
-                >Remove</v-btn
+              <v-btn
+                :loading="logoBusy"
+                prepend-icon="mdi-upload-outline"
+                variant="outlined"
+                @click="chooseLogo"
               >
-            </span>
+                {{ admin.logoUrl ? 'Replace logo' : 'Upload logo' }}
+              </v-btn>
+              <v-btn v-if="admin.logoUrl" :disabled="logoBusy" variant="text" @click="removeLogo">
+                Remove
+              </v-btn>
+            </div>
           </div>
           <v-alert v-if="logoError" density="compact" type="error">{{ logoError }}</v-alert>
         </form>
@@ -274,21 +329,48 @@ async function removeLogo(): Promise<void> {
         </div>
 
         <div class="data-panel-body account-form">
-          <ul v-if="admin.audit.length" class="account-organization-list">
-            <li v-for="entry in admin.audit" :key="entry.id" class="account-organization-row">
-              <span>
-                <strong>{{ describe(entry.action) }}</strong>
-                <span class="meta">
-                  {{ day(entry.createdAt) }} · {{ entry.actorEmail ?? entry.actorRole }}
-                  <template v-if="entry.targetEmail"> · {{ entry.targetEmail }}</template>
-                </span>
-              </span>
+          <ol v-if="admin.audit.length" class="audit-list">
+            <li v-for="entry in auditEntries" :key="entry.id" class="audit-entry">
+              <span class="audit-entry__dot" aria-hidden="true" />
+              <p class="audit-entry__message">
+                {{ describe(entry.action) }}
+                <template v-if="entry.targetEmail"> · {{ entry.targetEmail }}</template>
+              </p>
+              <p class="audit-entry__meta">
+                {{ entry.actorEmail ?? entry.actorRole }}
+                <span aria-hidden="true">·</span>
+                <time :datetime="entry.createdAt" :title="formatEventTime(entry.createdAt)">
+                  {{ formatRelativeTime(entry.createdAt) }}
+                </time>
+              </p>
             </li>
-          </ul>
+          </ol>
           <p v-else class="account-panel-hint">Nothing to show yet.</p>
-          <div v-if="admin.audit.length && !admin.auditExhausted" class="account-actions">
-            <v-btn variant="text" @click="admin.loadAudit(true)">Show older changes</v-btn>
-          </div>
+          <nav v-if="admin.audit.length" aria-label="Recent changes pages" class="audit-pager">
+            <span class="audit-pager__range">
+              {{ auditFrom }}–{{ auditTo
+              }}<template v-if="admin.auditExhausted"> of {{ admin.audit.length }}</template>
+            </span>
+            <span class="audit-pager__buttons">
+              <v-btn
+                aria-label="Newer changes"
+                :disabled="!auditHasPrevious"
+                icon="mdi-chevron-left"
+                size="small"
+                variant="outlined"
+                @click="previousAuditPage"
+              />
+              <v-btn
+                aria-label="Older changes"
+                :disabled="!auditHasNext"
+                icon="mdi-chevron-right"
+                :loading="auditLoading"
+                size="small"
+                variant="outlined"
+                @click="nextAuditPage"
+              />
+            </span>
+          </nav>
         </div>
       </section>
 
@@ -304,7 +386,7 @@ async function removeLogo(): Promise<void> {
         </div>
 
         <div class="data-panel-body account-actions">
-          <v-btn color="error" variant="outlined" @click="deleteOpen = true"
+          <v-btn class="orbital-btn--danger" variant="outlined" @click="deleteOpen = true"
             >Delete organization</v-btn
           >
         </div>

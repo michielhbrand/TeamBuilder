@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BrandMark from '@/components/BrandMark.vue'
 import FullNameDialog from '@/components/FullNameDialog.vue'
+import OrganizationLogo from '@/components/OrganizationLogo.vue'
 import StepUpDialog from '@/components/StepUpDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UndoToast from '@/components/UndoToast.vue'
@@ -103,8 +104,18 @@ async function signOut(): Promise<void> {
   await auth.signOut()
 }
 
+watch(
+  () => organizations.activeOrganizationId,
+  () => void orgAdmin.loadLogo(),
+)
+
 onMounted(() => {
   void orgAdmin.loadOwn()
+
+  if (!orgAdmin.logoUrl) {
+    void orgAdmin.loadLogo()
+  }
+
   window.addEventListener('focus', refreshWorkspace)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
@@ -129,6 +140,7 @@ onBeforeUnmount(() => {
               type="button"
               :aria-label="`Switch organization, current organization ${activeOrganization.name}`"
             >
+              <OrganizationLogo :name="activeOrganization.name" :url="orgAdmin.logoUrl" />
               <span class="app-org-name">{{ activeOrganization.name }}</span>
               <span class="app-org-role">{{ roleLabel(activeOrganization.role) }}</span>
               <v-icon icon="mdi-chevron-down" size="16" />

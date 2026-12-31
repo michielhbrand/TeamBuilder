@@ -75,10 +75,12 @@ async function confirmLeave(): Promise<void> {
 
 <template>
   <AppShell>
-    <PageHeader title="Members" />
+    <PageHeader narrow title="Members" />
 
-    <v-alert v-if="admin.error" class="mb-6" type="error">{{ admin.error }}</v-alert>
-    <v-alert v-else-if="admin.notice" class="mb-6" type="success">{{ admin.notice }}</v-alert>
+    <v-alert v-if="admin.error" class="account-alert mb-6" type="error">{{ admin.error }}</v-alert>
+    <v-alert v-else-if="admin.notice" class="account-alert mb-6" type="success">{{
+      admin.notice
+    }}</v-alert>
 
     <div class="account-column">
       <section v-if="canManage" class="data-panel" aria-labelledby="invite-title">
