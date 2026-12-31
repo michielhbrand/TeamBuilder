@@ -81,7 +81,7 @@ select lives_ok($$select public.change_member_role('3b000000-0000-4000-8000-0000
 
 reset role;
 select is((select role from public.organization_members where organization_id = '3b000000-0000-4000-8000-000000000001' and user_id = public.zz_u(4)), 'member', 'the demotion was applied');
-select is((select count(*) from private.notifications where kind = 'admin_granted' and target_user_id = public.zz_u(5)), 1::bigint, 'an admin grant queues a notification once');
+select is((select count(*) from private.notifications where kind = 'admin_granted'), 0::bigint, 'an admin grant sends no e-mail');
 select is((select count(*) from public.organization_audit_log where organization_id = '3b000000-0000-4000-8000-000000000001' and action = 'member_role_changed'), 3::bigint, 'every real role change is audited (the repeated change is a no-op)');
 
 -- ===== Removing and leaving =====

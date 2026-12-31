@@ -23,7 +23,7 @@ Deno.serve(async (request) => {
   }
 
   try {
-    const { client, email } = await authenticate(request)
+    const { client, email, name } = await authenticate(request)
     const body = await readJsonBody(request, 2048)
     const result = await inviteMember(
       { organizationId: body.organizationId, email: body.email, role: body.role },
@@ -31,7 +31,7 @@ Deno.serve(async (request) => {
       adminDb(adminClient()),
       await smtpTransport(),
       siteUrl(),
-      email,
+      { name, email },
     )
 
     return jsonResponse(result, 200, origin, allowed)

@@ -1,6 +1,6 @@
 import { HttpError, isUuid, mapRpcError, type RpcError } from './http.ts'
-import { isMailable, renderInvitationNotice, renderNotification } from './mail.ts'
-import type { MailTransport, NotificationRow } from './mail.ts'
+import { isMailable, renderInvitation, renderNotification } from './mail.ts'
+import type { Inviter, MailTransport, NotificationRow } from './mail.ts'
 import { sanitizeSvg, SvgRejected } from './svg.ts'
 
 type RpcResult<T> = PromiseLike<{ data: T | null; error: RpcError | null }>
@@ -14,7 +14,12 @@ export interface UserDb {
 
 export interface AdminDb {
   accountState(email: string): RpcResult<string>
-  inviteUserByEmail(email: string): Promise<{ error: { message?: string; status?: number } | null }>
+  // Creates the (unconfirmed) account for a new address and returns the one-time token for its sign-up
+  // link. Supabase sends nothing: the e-mail is ours.
+  createInviteToken(email: string): Promise<{
+    tokenHash: string | null
+    error: { message?: string; status?: number } | null
+  }>
   uploadLogo(path: string, svg: string): Promise<{ error: { message?: string } | null }>
   removeLogo(path: string): Promise<{ error: { message?: string } | null }>
   claimNotifications(limit: number): RpcResult<NotificationRow[]>
@@ -40,13 +45,21 @@ function check<T>(result: { data: T | null; error: RpcError | null }): T | null 
 // used to find out who is registered.
 export const INVITE_RESPONSE = { ok: true, message: 'The invitation was sent.' }
 
+// The sign-up link goes to this site, not to the login service: the app redeems the token only when
+// the person presses Continue, so a mail scanner that opens the link cannot use it up.
+export function inviteLink(siteUrl: string, tokenHash: string): string {
+  const separator = siteUrl.includes('?') ? '&' : '?'
+
+  return `${siteUrl}${separator}token_hash=${encodeURIComponent(tokenHash)}&type=invite`
+}
+
 export async function inviteMember(
   input: { organizationId: unknown; email: unknown; role: unknown },
   user: UserDb,
   admin: AdminDb,
   mail: MailTransport,
   siteUrl: string,
-  inviterEmail: string,
+  inviter: Inviter,
 ): Promise<typeof INVITE_RESPONSE> {
   if (!isUuid(input.organizationId)) {
     throw new HttpError(400, 'A valid organization is required.')
@@ -73,30 +86,41 @@ export async function inviteMember(
   const organizationName = check(await user.organizationName(input.organizationId))
   const state = check(await admin.accountState(email))
 
-  if (state === 'none' || state === 'unconfirmed') {
-    const { error } = await admin.inviteUserByEmail(email)
+  let link: string | null = null
 
+  if (state === 'none' || state === 'unconfirmed') {
+    const { tokenHash, error } = await admin.createInviteToken(email)
+
+    // 422 means the address became a confirmed account a moment ago: treat it as an existing account.
     if (error && error.status !== 422) {
-      console.error('inviteUserByEmail failed', error.status ?? 'unknown')
+      console.error('createInviteToken failed', error.status ?? 'unknown')
       throw new HttpError(502, 'The invitation e-mail could not be sent. Try again later.')
     }
-  } else {
-    try {
-      await mail.send(
-        renderInvitationNotice(
-          {
-            to: email,
-            inviterEmail,
-            organizationName: organizationName ?? 'an organization',
-            role: input.role,
-          },
-          siteUrl,
-        ),
-      )
-    } catch {
-      console.error('invitation notice could not be sent')
+
+    if (!error && !tokenHash) {
+      console.error('createInviteToken returned no token')
       throw new HttpError(502, 'The invitation e-mail could not be sent. Try again later.')
     }
+
+    link = tokenHash ? inviteLink(siteUrl, tokenHash) : null
+  }
+
+  try {
+    await mail.send(
+      renderInvitation(
+        {
+          to: email,
+          inviter,
+          organizationName: organizationName ?? 'an organization',
+          role: input.role,
+          link,
+        },
+        siteUrl,
+      ),
+    )
+  } catch {
+    console.error('invitation e-mail could not be sent')
+    throw new HttpError(502, 'The invitation e-mail could not be sent. Try again later.')
   }
 
   return INVITE_RESPONSE

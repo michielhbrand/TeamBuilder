@@ -59,7 +59,10 @@ vi.mock('@/lib/organization-admin-api', () => ({
   restoreOrganization: mocks.restoreOrganization,
   fetchAuditLog: mocks.fetchAuditLog,
 }))
-vi.mock('@/lib/organizations-api', () => ({ fetchMemberships: mocks.fetchMemberships }))
+vi.mock('@/lib/organizations-api', () => ({
+  fetchMemberships: mocks.fetchMemberships,
+  claimInvitations: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+}))
 vi.mock('@/stores/mfa', () => ({
   useMfaStore: () => ({ ensureFreshConfirmation: mocks.ensureFreshConfirmation }),
 }))

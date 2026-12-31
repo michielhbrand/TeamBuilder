@@ -4,9 +4,13 @@ import type { Organization } from '@/types/organization'
 
 const mocks = vi.hoisted(() => ({
   fetchMemberships: vi.fn<() => Promise<Organization[]>>(),
+  claimInvitations: vi.fn<() => Promise<Array<{ id: string; name: string; role: string }>>>(),
 }))
 
-vi.mock('@/lib/organizations-api', () => ({ fetchMemberships: mocks.fetchMemberships }))
+vi.mock('@/lib/organizations-api', () => ({
+  fetchMemberships: mocks.fetchMemberships,
+  claimInvitations: mocks.claimInvitations,
+}))
 
 import { useOrganizationsStore } from '@/stores/organizations'
 
@@ -19,6 +23,7 @@ describe('organizations store', () => {
     window.localStorage.clear()
     vi.clearAllMocks()
     mocks.fetchMemberships.mockResolvedValue([design, engineering])
+    mocks.claimInvitations.mockResolvedValue([])
   })
 
   it('loads memberships and selects the first organization', async () => {
@@ -99,5 +104,97 @@ describe('organizations store', () => {
     expect(organizations.activeOrganizationId).toBeNull()
     expect(organizations.initialized).toBe(false)
     expect(window.localStorage.getItem('teambuilder.activeOrganizationId')).toBeNull()
+  })
+
+  describe('joining by signing up from an invitation', () => {
+    it('claims waiting invitations before reading memberships', async () => {
+      const order: string[] = []
+      mocks.claimInvitations.mockImplementation(() => {
+        order.push('claim')
+        return Promise.resolve([{ id: 'org-design', name: 'Design', role: 'member' }])
+      })
+      mocks.fetchMemberships.mockImplementation(() => {
+        order.push('fetch')
+        return Promise.resolve([design])
+      })
+      const organizations = useOrganizationsStore()
+
+      await organizations.initialize()
+
+      expect(order).toEqual(['claim', 'fetch'])
+      expect(organizations.joined).toEqual([{ id: 'org-design', name: 'Design', role: 'member' }])
+      expect(organizations.activeOrganizationId).toBe('org-design')
+    })
+
+    it('opens the organization the person just joined, not a stale stored one', async () => {
+      window.localStorage.setItem('teambuilder.activeOrganizationId', 'org-engineering')
+      mocks.claimInvitations.mockResolvedValue([
+        { id: 'org-design', name: 'Design', role: 'member' },
+      ])
+      const organizations = useOrganizationsStore()
+
+      await organizations.initialize()
+
+      expect(organizations.activeOrganizationId).toBe('org-design')
+    })
+
+    it('keeps the stored organization when nothing was claimed, as on every normal reload', async () => {
+      window.localStorage.setItem('teambuilder.activeOrganizationId', 'org-engineering')
+      const organizations = useOrganizationsStore()
+
+      await organizations.initialize()
+
+      expect(organizations.joined).toEqual([])
+      expect(organizations.activeOrganizationId).toBe('org-engineering')
+    })
+
+    it('still loads memberships when claiming fails', async () => {
+      mocks.claimInvitations.mockRejectedValue(new Error('rpc down'))
+      const organizations = useOrganizationsStore()
+
+      await organizations.initialize()
+
+      expect(organizations.error).toBeNull()
+      expect(organizations.memberships).toEqual([design, engineering])
+      expect(organizations.joined).toEqual([])
+    })
+
+    it('claims again on a refresh only while the person has no organization', async () => {
+      mocks.fetchMemberships.mockResolvedValue([])
+      const organizations = useOrganizationsStore()
+      await organizations.initialize()
+      expect(mocks.claimInvitations).toHaveBeenCalledTimes(1)
+
+      await organizations.refresh()
+      expect(mocks.claimInvitations).toHaveBeenCalledTimes(2)
+
+      mocks.fetchMemberships.mockResolvedValue([design])
+      await organizations.refresh()
+      expect(mocks.claimInvitations).toHaveBeenCalledTimes(3)
+
+      await organizations.refresh()
+      expect(mocks.claimInvitations).toHaveBeenCalledTimes(3)
+    })
+
+    it('shows the welcome once, then forgets it, and clears it on reset', async () => {
+      mocks.claimInvitations.mockResolvedValue([
+        { id: 'org-design', name: 'Design', role: 'admin' },
+      ])
+      const organizations = useOrganizationsStore()
+      await organizations.initialize()
+
+      expect(organizations.joined).toHaveLength(1)
+      organizations.dismissJoined()
+      expect(organizations.joined).toEqual([])
+
+      mocks.claimInvitations.mockResolvedValue([
+        { id: 'org-design', name: 'Design', role: 'admin' },
+      ])
+      organizations.reset()
+      await organizations.initialize()
+      expect(organizations.joined).toHaveLength(1)
+      organizations.reset()
+      expect(organizations.joined).toEqual([])
+    })
   })
 })

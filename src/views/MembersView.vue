@@ -86,8 +86,9 @@ async function confirmLeave(): Promise<void> {
           <div>
             <h2 id="invite-title" class="panel-title">Invite someone</h2>
             <p class="account-panel-hint">
-              They receive an e-mail and accept the invitation after signing in. Admins can read and
-              change all hiring data and manage members. Members are read-only.
+              New people get an e-mail with a link to set up their account, and they join as soon as
+              they finish. People who already have an account find the invitation under Invitations.
+              Admins can read and change all hiring data and manage members. Members are read-only.
             </p>
           </div>
         </div>

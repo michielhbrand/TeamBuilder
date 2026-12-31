@@ -199,6 +199,19 @@ onBeforeUnmount(() => {
     </header>
 
     <v-alert
+      v-for="item in organizations.joined"
+      :key="item.id"
+      class="app-banner"
+      closable
+      density="compact"
+      type="success"
+      @click:close="organizations.dismissJoined()"
+    >
+      Welcome to {{ item.name }}. You joined as
+      {{ item.role === 'admin' ? 'an admin' : 'a member' }}.
+    </v-alert>
+
+    <v-alert
       v-for="item in orgAdmin.deleted"
       :key="item.id"
       class="app-banner"

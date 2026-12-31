@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { BRAND_MARK_CID, BRAND_MARK_PNG_BASE64 } from '../../supabase/functions/_shared/brand'
 import {
   HttpError,
   bearerOnly,
@@ -14,7 +17,8 @@ import {
 import {
   escapeHtml,
   isMailable,
-  renderInvitationNotice,
+  inviterLabel,
+  renderInvitation,
   renderNotification,
 } from '../../supabase/functions/_shared/mail'
 
@@ -172,31 +176,92 @@ describe('mail helpers', () => {
     }
   })
 
-  it('escapes organization names and addresses in the HTML body, and keeps subjects on one line', () => {
-    const message = renderInvitationNotice(
+  it('escapes organization names and names in the HTML body, and keeps subjects on one line', () => {
+    const message = renderInvitation(
       {
         to: 'a@example.com',
-        inviterEmail: 'boss@example.com',
+        inviter: {
+          name: 'Eve <script>alert(1)</script>\r\nBcc: q@q.com',
+          email: 'boss@example.com',
+        },
         organizationName: 'Evil <img src=x onerror=alert(1)>\r\nBcc: z@z.com',
         role: 'member',
+        link: 'https://example.github.io/TeamBuilder/?token_hash=abc&type=invite',
       },
       'https://example.github.io/TeamBuilder/',
     )
 
-    expect(message.html).not.toContain('<img')
+    expect(message.html).not.toContain('<img src=x')
+    expect(message.html).not.toContain('<script')
     expect(message.html).toContain(`${String.fromCharCode(38)}lt;img`)
     expect(message.subject).not.toMatch(/[\r\n]/)
     expect(message.text.split('\n').some((line) => line.startsWith('Bcc:'))).toBe(false)
   })
 
-  it('links only to an https site address', () => {
-    const insecure = renderInvitationNotice(
-      { to: 'a@example.com', inviterEmail: 'b@example.com', organizationName: 'X', role: 'member' },
-      'javascript:alert(1)',
+  it('shows a chosen name only next to the verified address, cleaned and shortened', () => {
+    expect(inviterLabel({ name: 'Bo Boss', email: 'boss@example.com' })).toBe(
+      'Bo Boss (boss@example.com)',
+    )
+    expect(inviterLabel({ name: null, email: 'boss@example.com' })).toBe('boss@example.com')
+    expect(inviterLabel({ name: '  ', email: 'boss@example.com' })).toBe('boss@example.com')
+    expect(inviterLabel({ name: 'BOSS@example.com', email: 'boss@example.com' })).toBe(
+      'boss@example.com',
+    )
+    expect(inviterLabel({ name: 'x'.repeat(200), email: 'b@example.com' })).toBe(
+      `${'x'.repeat(60)} (b@example.com)`,
+    )
+    expect(inviterLabel({ name: 'A\u0000B\tC', email: 'b@example.com' })).toBe(
+      'A B C (b@example.com)',
+    )
+  })
+
+  it('links only to an https site address, and never to another scheme', () => {
+    const base = {
+      to: 'a@example.com',
+      inviter: { name: null, email: 'b@example.com' },
+      organizationName: 'X',
+      role: 'member',
+    }
+    const insecure = renderInvitation({ ...base, link: null }, 'javascript:alert(1)')
+    const hostile = renderInvitation(
+      { ...base, link: 'javascript:alert(1)' },
+      'https://example.github.io/TeamBuilder/',
     )
 
     expect(insecure.html).not.toContain('href=')
     expect(insecure.text).not.toContain('javascript:')
+    expect(hostile.html).not.toContain('javascript:')
+    expect(hostile.text).not.toContain('javascript:')
+  })
+
+  it('renders a complete, well-formed invitation', () => {
+    const message = renderInvitation(
+      {
+        to: 'a@example.com',
+        inviter: { name: 'Bo Boss', email: 'boss@example.com' },
+        organizationName: 'Acme',
+        role: 'admin',
+        link: 'https://example.github.io/TeamBuilder/?token_hash=abc&type=invite',
+      },
+      'https://example.github.io/TeamBuilder/',
+    )
+
+    expect(message.text).toContain('as an admin')
+    expect(message.text).toContain(
+      'Set up my account: https://example.github.io/TeamBuilder/?token_hash=abc&type=invite',
+    )
+    expect(message.html).toMatch(/^<!doctype html>/)
+    expect(message.html).toContain('role="presentation"')
+    expect(message.html).toContain('alt="TeamBuilder"')
+    expect(message.html).not.toMatch(/<script|javascript:|onerror=/i)
+    expect(message.html).not.toMatch(/https?:\/\/[^"'\s]*\.(png|jpg|gif)/)
+  })
+
+  it('embeds the logo from the file in public/', () => {
+    const file = readFileSync(resolve(process.cwd(), 'public/brand-mark.png'))
+
+    expect(BRAND_MARK_PNG_BASE64).toBe(file.toString('base64'))
+    expect(BRAND_MARK_CID).toBe('teambuilder-logo')
   })
 
   it('renders every supported notification and ignores unknown ones', () => {
@@ -210,7 +275,6 @@ describe('mail helpers', () => {
     }
 
     for (const kind of [
-      'admin_granted',
       'ownership_transfer_requested',
       'ownership_transferred',
       'organization_deletion_scheduled',

@@ -23,19 +23,19 @@ domain restrictions on invites, self-service client sign-up.
 
 ## 2. Decisions and where I push back
 
-| #   | Your decision                                            | Assessment                                                                                                                                                                                                                      |
-| --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Roles `owner`, `admin`, `member`; creator is owner       | Accepted. Exactly one owner per organization (database-enforced). Owner can transfer.                                                                                                                                           |
-| D2  | Members strictly read-only, export for admins only       | **Partly cosmetic.** Members can read every row through the API, and the export is client-side formatting of data already loaded. A hidden button does not stop a member exporting. See D2 below.                               |
-| D3  | One owner in prod and staging                            | Accepted. Needs a manual pre-step (section 11.1) because today every user is an owner and the single-owner index would otherwise fail. The migration refuses to run until that step is done.                                    |
-| D4  | Admins can invite admins and members                     | **Risky.** A compromised admin can mint permanent admin accounts. Accepted with mitigations: MFA (aal2) on all admin actions, step-up for admin grants, owner e-mail notification on every admin grant, audit log, rate limits. |
-| D5  | Operator script for org creation grants                  | Accepted, but the script only **prints validated SQL** that you paste into the Supabase SQL editor. No service-role key or database password is stored on your PC.                                                              |
-| D6  | Gmail SMTP                                               | Accepted for the pilot with the dedicated account `app.teambuilder@gmail.com` (R1). Replace with a provider on your own domain when you have one.                                                                               |
-| D7  | MFA mandatory for every role (Q5)                        | Accepted and enforced in the database (RLS requires `aal2` for every role), not only in the router. Supabase TOTP has **no recovery codes**: see D7.                                                                            |
-| D8  | Explicit acceptance of invitations                       | Accepted. It also removes the need for our own invite token (section 5).                                                                                                                                                        |
-| D9  | Members may leave; owner deletes org with a grace period | Accepted. 7 days grace. Purge must delete storage files through the Storage API, and backups keep data until they age out (a POPIA note, section 9).                                                                            |
-| D10 | Name and SVG logo; owner only                            | **SVG is an XSS vector.** Accepted only with server-side sanitization and rendering through `<img>` exclusively. See D10.                                                                                                       |
-| D11 | No invite limits                                         | **Disagree.** Without limits, an admin can use our sender as a spam relay. Add per-org and per-user rate caps (not member-count limits).                                                                                        |
+| #   | Your decision                                            | Assessment                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Roles `owner`, `admin`, `member`; creator is owner       | Accepted. Exactly one owner per organization (database-enforced). Owner can transfer.                                                                                                                                                                                                                                                                                                                                                                  |
+| D2  | Members strictly read-only, export for admins only       | **Partly cosmetic.** Members can read every row through the API, and the export is client-side formatting of data already loaded. A hidden button does not stop a member exporting. See D2 below.                                                                                                                                                                                                                                                      |
+| D3  | One owner in prod and staging                            | Accepted. Needs a manual pre-step (section 11.1) because today every user is an owner and the single-owner index would otherwise fail. The migration refuses to run until that step is done.                                                                                                                                                                                                                                                           |
+| D4  | Admins can invite admins and members                     | **Risky.** A compromised admin can mint permanent admin accounts. Accepted with mitigations: MFA (aal2) on all admin actions, step-up for admin grants, audit log (every grant and join), rate limits. **Changed:** there is no longer an e-mail to the owner on an admin grant (operator decision: a change takes effect at once and is recorded, not announced). The owner finds it in Recent changes.                                               |
+| D5  | Operator script for org creation grants                  | Accepted, but the script only **prints validated SQL** that you paste into the Supabase SQL editor. No service-role key or database password is stored on your PC.                                                                                                                                                                                                                                                                                     |
+| D6  | Gmail SMTP                                               | Accepted for the pilot with the dedicated account `app.teambuilder@gmail.com` (R1). Replace with a provider on your own domain when you have one.                                                                                                                                                                                                                                                                                                      |
+| D7  | MFA mandatory for every role (Q5)                        | Accepted and enforced in the database (RLS requires `aal2` for every role), not only in the router. Supabase TOTP has **no recovery codes**: see D7.                                                                                                                                                                                                                                                                                                   |
+| D8  | Acceptance of invitations                                | **Changed.** A person with no confirmed account when invited joins automatically once they follow the e-mailed link, set a password, and (when required) enrol an authenticator: that is the consent. A person who already has an account still accepts explicitly on the Invitations page, because nothing else tells us they agree. Ignoring an invitation declines it: it expires after 7 days. Ownership transfers always need an explicit accept. |
+| D9  | Members may leave; owner deletes org with a grace period | Accepted. 7 days grace. Purge must delete storage files through the Storage API, and backups keep data until they age out (a POPIA note, section 9).                                                                                                                                                                                                                                                                                                   |
+| D10 | Name and SVG logo; owner only                            | **SVG is an XSS vector.** Accepted only with server-side sanitization and rendering through `<img>` exclusively. See D10.                                                                                                                                                                                                                                                                                                                              |
+| D11 | No invite limits                                         | **Disagree.** Without limits, an admin can use our sender as a spam relay. Add per-org and per-user rate caps (not member-count limits).                                                                                                                                                                                                                                                                                                               |
 
 ### D2: what "read-only" can and cannot guarantee
 
@@ -236,9 +236,14 @@ Direct client writes to `organizations`, `organization_members`, `organization_i
    notification e-mail saying "you have a pending invitation, sign in to review it" with **no
    token and no deep link parameters**.
 4. The response is identical in both cases, so it never reveals whether an account exists.
-5. The invitee signs in (or sets a password, then enrolls MFA (every role)) and sees
-   **Pending invitations** with Accept or Decline. `accept_invitation` re-checks e-mail, expiry,
-   status, and organization state, then creates the membership.
+5. A new person follows the e-mailed link, chooses a password and a name, enrols an authenticator
+   (when MFA is required), and `claim_my_invitations` then joins them to every organization that
+   invited them while they had no account (`private.invitations.auto_join`, decided inside
+   `create_invitation`). It returns nothing before the second factor is done, skips an organization
+   whose name clashes with one they already belong to (it stays pending), and records the join in the
+   audit log as automatic. A person who already had an account sees **Pending invitations** with
+   Accept or Decline instead; `accept_invitation` re-checks e-mail, expiry, status, and organization
+   state, then creates the membership.
 6. The Supabase invite link has its own lifetime (set to 24 hours). The organization invitation
    lasts 7 days. After the link expires an admin uses **Resend**, which re-invites the
    unconfirmed account. This must be verified in staging.
@@ -722,17 +727,36 @@ Secrets and variables, Actions), never into chat or a file in the repository.
 
 ### 11.7 Staging checklist for Phase 3 (do this before any production deploy)
 
-1. Invite a brand new address from the app once Phase 5 exists, or call the function directly: the
-   invitee receives the Supabase invite, and an existing account receives the plain notice. Confirm
-   neither e-mail contains anything but the site link, and that Gmail does not mark them as spam.
+1. Invite a brand new address from the Members page. The e-mail must come from
+   `app.teambuilder@gmail.com`, show the TeamBuilder logo, and name the platform, the organization, and
+   the inviter (name and address). Open the link: you choose a password and a name, enrol an
+   authenticator (once MFA is on, 11.8), and land inside the organization with a welcome banner and no
+   review screen. Invite an address that already has an account: it gets a plain e-mail with no link
+   to anything but the site, and the invitation waits under Invitations.
 2. As an owner, upload a logo, then a hostile SVG (script, event handler, external link): the second
    must be refused with a plain message.
-3. As an admin, promote a member: the owner receives the "new admin" e-mail within the schedule
-   interval.
+3. As an admin, promote a member: the new role applies at once, the owner gets no e-mail, and the
+   change appears under Recent changes.
 4. Delete a throwaway organization; check the owner notice, then (shorten `purge_after` in the SQL
    editor to test) confirm the purge removes the rows **and** the storage objects (Storage, buckets).
 5. Confirm `select count(*) from private.notifications where sent_at is null` returns to 0, and that
    a member (not admin) calling fit-analysis gets a 403.
+
+### 11.7a Why invitation e-mails land in spam, and what actually fixes it
+
+Gmail's own address sends through `smtp.gmail.com`, which is properly signed for gmail.com, so most
+messages are accepted. What decides the folder is the receiving side's opinion of a new, low-volume
+sender: no history, a link in the first message, and a body that looks like an account e-mail. The
+message is now plain, personal, names the person who sent it, has a text part, an embedded logo, and a
+single link to the app. Beyond that, only these help, in this order:
+
+1. Ask the first few recipients to mark it **Not spam** and add `app.teambuilder@gmail.com` to their
+   contacts. This trains the recipient's filter and is the fastest fix.
+2. Send from a domain you own (for example `invites@yourdomain`) through a transactional provider
+   (Resend, Postmark, Brevo, or Amazon SES) with **SPF, DKIM, and DMARC** set up for that domain. That is
+   the real fix for a client-facing product, and it is a change of the five `SMTP_*` secrets only. It
+   needs a domain, which the project does not have yet.
+3. Do not add tracking pixels, URL shorteners, or attachments other than the inline logo.
 
 ### 11.8 Turn on multi-factor authentication (per environment, staging first)
 
@@ -756,6 +780,13 @@ Do this only after Phase 4 is deployed there. Nothing changes for anyone until s
    after signing in, and people without an authenticator are sent to setup before they can see data.
 5. Check: sign out, sign in, you are asked for the code; a stale session shows the confirm dialog before a
    password change or an admin action.
+
+**Why a new member was not asked for an authenticator before step 4:** enforcement ships off, so until
+`private.enable_mfa_enforcement()` is run nobody, new or old, is made to enrol. Once it is on, a newly
+invited person is sent through: set a password, a name, then enrol an authenticator; only then are they
+added to the organization (`claim_my_invitations` does nothing at the first factor), and they see no
+data until they have confirmed a code. Do this on staging before inviting real people, and check it with
+a throwaway address.
 
 **If someone is locked out** (lost every device): verify them out of band, then remove their factor
 (11.4); they sign in and enrol again. **If everyone is locked out** (for example the authenticator

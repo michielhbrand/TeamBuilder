@@ -374,7 +374,8 @@ npm run build
   the one switch Phase 4 flips.
 - `supabase/migrations/20261207000000_notifications_logos_quotas.sql` — the e-mail outbox helpers
   (`claim_notifications`, `complete_notification`, `queue_deletion_reminders`), the admin-grant
-  trigger, `account_state`, `consume_fit_quota`, the private `org-logos` bucket (readable by
+  trigger (removed by `20261209000000_auto_join_invitations.sql`, which also adds
+  `claim_my_invitations`), `account_state`, `consume_fit_quota`, the private `org-logos` bucket (readable by
   members, writable by nobody but the service role), and the logo functions.
 - `supabase/migrations/20261208000000_mfa_switch.sql` — `private.security_settings` and the operator
   functions `enable_mfa_enforcement` / `disable_mfa_enforcement`; `private.mfa_enforced()` reads the
@@ -464,8 +465,10 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   removing, or reassigning the owner and any membership move; only the ownership-transfer and
   purge functions (and an operator who sets `teambuilder.allow_owner_change` to `on` inside one
   transaction) may change an owner. Membership changes are written to
-  `public.organization_audit_log` by a trigger, and the log is append-only. Invitations have no
-  token: they are bound to the signed-in user's confirmed e-mail and must be accepted explicitly.
+  `public.organization_audit_log` by a trigger, and the log is append-only. Invitations are
+  bound to the signed-in user's confirmed e-mail. A person with no confirmed account when invited
+  joins by following the e-mailed link (`claim_my_invitations`, only after any required second
+  factor); a person with an account accepts explicitly. Role changes send no e-mail.
   Every new lifecycle RPC pins an empty `search_path`, re-checks the role itself, is rate limited
   when it can be abused, writes an audit row, and needs entries in the `00_security_baseline`
   allowlist and a test in `supabase/tests/database/`.

@@ -36,6 +36,8 @@ function storeActiveOrganization(id: string | null): void {
 
 export const useOrganizationsStore = defineStore('organizations', () => {
   const memberships = ref<Organization[]>([])
+  // Organizations this person was added to by signing up from an invitation, shown once.
+  const joined = ref<api.JoinedOrganization[]>([])
   const activeOrganizationId = ref<string | null>(readStoredOrganization())
   const loading = ref(false)
   const initialized = ref(false)
@@ -55,6 +57,35 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     storeActiveOrganization(active)
   }
 
+  // Signing up from an invitation is the acceptance: before reading memberships, join the person to the
+  // organizations that invited this address. It is best effort. If it fails, the person simply has no
+  // organization yet, and the Invitations page still works.
+  async function claimWaitingInvitations(): Promise<void> {
+    try {
+      const claimed = await api.claimInvitations()
+
+      if (claimed.length > 0) {
+        joined.value = [...joined.value, ...claimed]
+      }
+    } catch {
+      // Nothing to claim, or it could not be done right now.
+    }
+  }
+
+  async function load(): Promise<void> {
+    const firstLoad = memberships.value.length === 0
+
+    await claimWaitingInvitations()
+    applyMemberships(await api.fetchMemberships())
+
+    const first = joined.value[0]
+
+    if (firstLoad && first && memberships.value.some((item) => item.id === first.id)) {
+      activeOrganizationId.value = first.id
+      storeActiveOrganization(first.id)
+    }
+  }
+
   async function initialize(): Promise<void> {
     if (initialized.value || loading.value) {
       return
@@ -64,7 +95,7 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     error.value = null
 
     try {
-      applyMemberships(await api.fetchMemberships())
+      await load()
       initialized.value = true
     } catch (caught) {
       error.value = errorMessage(caught)
@@ -81,7 +112,12 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     loading.value = true
 
     try {
-      applyMemberships(await api.fetchMemberships())
+      if (memberships.value.length === 0) {
+        await load()
+      } else {
+        applyMemberships(await api.fetchMemberships())
+      }
+
       initialized.value = true
       error.value = null
     } catch (caught) {
@@ -89,6 +125,10 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  function dismissJoined(): void {
+    joined.value = []
   }
 
   function setActiveOrganization(id: string): boolean {
@@ -103,6 +143,7 @@ export const useOrganizationsStore = defineStore('organizations', () => {
 
   function reset(): void {
     memberships.value = []
+    joined.value = []
     activeOrganizationId.value = null
     loading.value = false
     initialized.value = false
@@ -112,6 +153,8 @@ export const useOrganizationsStore = defineStore('organizations', () => {
 
   return {
     memberships,
+    joined,
+    dismissJoined,
     activeOrganizationId,
     activeOrganization,
     hasOrganization,

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   fetchFactors: vi.fn<() => Promise<MfaFactor[]>>(),
   fetchMfaRequired: vi.fn<() => Promise<boolean>>(),
   fetchMemberships: vi.fn<() => Promise<Organization[]>>(),
+  claimInvitations: vi.fn<() => Promise<unknown[]>>(),
   boardsInitialize: vi.fn<() => Promise<void>>(),
 }))
 
@@ -27,7 +28,10 @@ vi.mock('@/lib/mfa-api', () => ({
   verifyCode: vi.fn<() => Promise<void>>(),
   removeFactor: vi.fn<() => Promise<void>>(),
 }))
-vi.mock('@/lib/organizations-api', () => ({ fetchMemberships: mocks.fetchMemberships }))
+vi.mock('@/lib/organizations-api', () => ({
+  fetchMemberships: mocks.fetchMemberships,
+  claimInvitations: mocks.claimInvitations,
+}))
 vi.mock('@/stores/boards', () => ({
   useBoardsStore: () => ({ initialize: mocks.boardsInitialize, reset: vi.fn<() => void>() }),
 }))
@@ -72,6 +76,7 @@ describe('router guard with real stores', { timeout: 30_000 }, () => {
       data: { subscription: { unsubscribe: vi.fn<() => void>() } },
     })
     mocks.boardsInitialize.mockResolvedValue(undefined)
+    mocks.claimInvitations.mockResolvedValue([])
     mocks.getSession.mockResolvedValue({ data: { session: null }, error: null })
     await router.replace('/').catch(() => undefined)
     await router.isReady()
@@ -127,6 +132,48 @@ describe('router guard with real stores', { timeout: 30_000 }, () => {
 
     expect(mocks.fetchMemberships).not.toHaveBeenCalled()
     expect(mocks.boardsInitialize).not.toHaveBeenCalled()
+  })
+
+  it('makes a newly invited person enrol an authenticator before joining anything', async () => {
+    mocks.claimInvitations.mockResolvedValue([{ id: 'org-1', name: 'Acme', role: 'member' }])
+    await signedIn({
+      current: 'aal1',
+      next: 'aal1',
+      required: true,
+      factors: [],
+      organizations: [],
+    })
+
+    for (const path of ['/overview', '/boards', '/invitations', '/no-organization']) {
+      expect(await go(path)).toBe('/mfa-setup')
+    }
+
+    expect(mocks.claimInvitations).not.toHaveBeenCalled()
+    expect(mocks.fetchMemberships).not.toHaveBeenCalled()
+
+    mocks.fetchAssurance.mockResolvedValue({ currentLevel: 'aal2', nextLevel: 'aal2' })
+    mocks.fetchFactors.mockResolvedValue([factor])
+    mocks.fetchMemberships.mockResolvedValue([org])
+    await useMfaStore().refresh()
+
+    expect(await go('/overview')).toBe('/overview')
+    expect(mocks.claimInvitations).toHaveBeenCalledOnce()
+    expect(mocks.claimInvitations.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.fetchMemberships.mock.invocationCallOrder[0]!,
+    )
+  })
+
+  it('also asks a new person for the code before joining when they already have an authenticator', async () => {
+    await signedIn({
+      current: 'aal1',
+      next: 'aal2',
+      required: true,
+      factors: [factor],
+      organizations: [],
+    })
+
+    expect(await go('/overview')).toBe('/mfa-challenge?redirect=/overview')
+    expect(mocks.claimInvitations).not.toHaveBeenCalled()
   })
 
   it('leaves people alone when MFA is not required and they have no authenticator', async () => {

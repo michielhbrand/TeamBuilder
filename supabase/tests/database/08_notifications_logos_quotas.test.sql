@@ -39,34 +39,24 @@ values ('8b000000-0000-4000-8000-000000000001', public.zz_u(1), 'owner'),
 
 delete from private.notifications;
 
--- ===== Admin grants notify the owner exactly once, and name the person who granted =====
+-- ===== Role changes send no e-mail =====
 
 select public.zz_as(public.zz_u(2));
 select lives_ok($$select public.change_member_role('8b000000-0000-4000-8000-000000000001', public.zz_u(3), 'admin')$$, 'an admin promotes a member');
-
+select lives_ok($$select public.change_member_role('8b000000-0000-4000-8000-000000000001', public.zz_u(3), 'member')$$, 'and demotes them again');
 reset role;
-select is((select count(*) from private.notifications where kind = 'admin_granted'), 1::bigint, 'a promotion queues exactly one admin_granted notice');
-select is((select actor_id from private.notifications where kind = 'admin_granted'), public.zz_u(2), 'the notice records who granted');
-select is((select target_user_id from private.notifications where kind = 'admin_granted'), public.zz_u(3), 'the notice records who received the role');
+select is((select count(*) from private.notifications), 0::bigint, 'role changes queue no e-mail');
 
-select public.zz_as(public.zz_u(2));
-select lives_ok($$select public.change_member_role('8b000000-0000-4000-8000-000000000001', public.zz_u(3), 'member')$$, 'demoting does not notify');
-reset role;
-select is((select count(*) from private.notifications where kind = 'admin_granted'), 1::bigint, 'a demotion queues no notice');
-
--- Accepting an admin invitation notifies about the person who invited.
-insert into private.invitations (organization_id, email, role, invited_by)
-values ('8b000000-0000-4000-8000-000000000001', 'u5@example.com', 'admin', public.zz_u(1));
-select set_config('test.inv', (select id::text from private.invitations where email = 'u5@example.com'), true);
-select public.zz_as(public.zz_u(5));
-select lives_ok($$select public.accept_invitation(current_setting('test.inv')::uuid)$$, 'an invitee accepts an admin invitation');
-reset role;
-select is((select actor_id from private.notifications where kind = 'admin_granted' and target_user_id = public.zz_u(5)), public.zz_u(1), 'the notice names the inviter, not the person who accepted');
-
--- Operator changes (no JWT, as in the SQL editor) and ownership transfers stay silent here.
+-- An operator (no JWT, as in the SQL editor) makes someone an admin of the second organization; the
+-- logo tests below need that admin. It sends no e-mail either.
 select set_config('request.jwt.claims', '', true);
 insert into public.organization_members (organization_id, user_id, role) values ('8b000000-0000-4000-8000-000000000002', public.zz_u(2), 'admin');
-select is((select count(*) from private.notifications where kind = 'admin_granted' and organization_id = '8b000000-0000-4000-8000-000000000002'), 0::bigint, 'an operator-made admin queues no notice');
+select is((select count(*) from private.notifications), 0::bigint, 'an operator-made admin queues no e-mail');
+
+-- The outbox below is exercised with rows inserted directly, as other flows (transfers, deletion) do.
+insert into private.notifications (kind, organization_id, actor_id, target_user_id)
+values ('ownership_transfer_requested', '8b000000-0000-4000-8000-000000000001', public.zz_u(1), public.zz_u(3)),
+       ('ownership_transfer_requested', '8b000000-0000-4000-8000-000000000001', public.zz_u(1), public.zz_u(5));
 
 -- ===== The outbox =====
 
@@ -84,24 +74,24 @@ reset role;
 
 select is((select count(*) from private.notifications where attempts = 1 and claimed_at is not null), 2::bigint, 'claiming counts an attempt');
 
-update private.notifications set claimed_at = now() - interval '11 minutes' where kind = 'admin_granted' and target_user_id = public.zz_u(3);
+update private.notifications set claimed_at = now() - interval '11 minutes' where kind = 'ownership_transfer_requested' and target_user_id = public.zz_u(3);
 
 set local role service_role;
 select is((select count(*) from public.claim_notifications(10)), 1::bigint, 'a claim older than ten minutes is retried');
 reset role;
 
-select lives_ok($$select public.complete_notification((select id from private.notifications where target_user_id = public.zz_u(3) and kind = 'admin_granted'), true)$$, 'a delivered notice is marked sent');
-select isnt((select sent_at from private.notifications where target_user_id = public.zz_u(3) and kind = 'admin_granted'), null::timestamptz, 'sent_at is set');
-select lives_ok($$select public.complete_notification((select id from private.notifications where target_user_id = public.zz_u(5) and kind = 'admin_granted'), false, repeat('x', 500))$$, 'a failed delivery records the error');
-select is((select length(last_error) from private.notifications where target_user_id = public.zz_u(5) and kind = 'admin_granted'), 300, 'long errors are truncated');
+select lives_ok($$select public.complete_notification((select id from private.notifications where target_user_id = public.zz_u(3) and kind = 'ownership_transfer_requested'), true)$$, 'a delivered notice is marked sent');
+select isnt((select sent_at from private.notifications where target_user_id = public.zz_u(3) and kind = 'ownership_transfer_requested'), null::timestamptz, 'sent_at is set');
+select lives_ok($$select public.complete_notification((select id from private.notifications where target_user_id = public.zz_u(5) and kind = 'ownership_transfer_requested'), false, repeat('x', 500))$$, 'a failed delivery records the error');
+select is((select length(last_error) from private.notifications where target_user_id = public.zz_u(5) and kind = 'ownership_transfer_requested'), 300, 'long errors are truncated');
 
-update private.notifications set claimed_at = now() - interval '11 minutes' where target_user_id = public.zz_u(5) and kind = 'admin_granted';
+update private.notifications set claimed_at = now() - interval '11 minutes' where target_user_id = public.zz_u(5) and kind = 'ownership_transfer_requested';
 set local role service_role;
-select is((select notification_kind from public.claim_notifications(10)), 'admin_granted', 'a failed notice is retried');
+select is((select notification_kind from public.claim_notifications(10)), 'ownership_transfer_requested', 'a failed notice is retried');
 select is((select count(*) from public.claim_notifications(10)), 0::bigint, 'and then waits again');
 reset role;
 
-update private.notifications set attempts = 5, claimed_at = now() - interval '1 day', sent_at = null where target_user_id = public.zz_u(5) and kind = 'admin_granted';
+update private.notifications set attempts = 5, claimed_at = now() - interval '1 day', sent_at = null where target_user_id = public.zz_u(5) and kind = 'ownership_transfer_requested';
 set local role service_role;
 select is((select count(*) from public.claim_notifications(10)), 0::bigint, 'a notice that failed five times is given up on');
 reset role;
@@ -109,9 +99,9 @@ reset role;
 -- ===== Lookup shape =====
 
 insert into private.notifications (kind, organization_id, actor_id, target_user_id)
-values ('admin_granted', '8b000000-0000-4000-8000-000000000001', public.zz_u(2), public.zz_u(3));
+values ('ownership_transfer_requested', '8b000000-0000-4000-8000-000000000001', public.zz_u(2), public.zz_u(3));
 set local role service_role;
-select is((select notification_kind || ':' || organization_name || ':' || actor_email || ':' || target_email || ':' || owner_email from public.claim_notifications(10)), 'admin_granted:Notify Org:u2@example.com:u3@example.com:u1@example.com', 'a claim carries the organization name and the e-mail addresses it needs');
+select is((select notification_kind || ':' || organization_name || ':' || actor_email || ':' || target_email || ':' || owner_email from public.claim_notifications(10)), 'ownership_transfer_requested:Notify Org:u2@example.com:u3@example.com:u1@example.com', 'a claim carries the organization name and the e-mail addresses it needs');
 reset role;
 
 -- ===== Deletion reminders on day 3 and day 6 =====

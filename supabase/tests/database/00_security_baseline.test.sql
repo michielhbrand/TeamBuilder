@@ -102,6 +102,7 @@ select set_eq(
     'authorize_logo_change(uuid)',
     'cancel_ownership_transfer(uuid)',
     'change_member_role(uuid,uuid,text)',
+    'claim_my_invitations()',
     'create_board(uuid,text,text,date,integer)',
     'create_invitation(uuid,text,text)',
     'create_organization(text)',

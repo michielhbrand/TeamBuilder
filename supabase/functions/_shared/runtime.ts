@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { BRAND_MARK_CID, BRAND_MARK_PNG_BASE64 } from './brand.ts'
 import type { AdminDb, UserDb } from './flows.ts'
 import { HttpError, bearerOnly, parseAllowedOrigins } from './http.ts'
 import type { MailMessage, MailTransport } from './mail.ts'
@@ -45,6 +46,7 @@ export async function authenticate(request: Request): Promise<{
   client: SupabaseClient
   userId: string
   email: string
+  name: string | null
 }> {
   const authorization = bearerOnly(request.headers.get('Authorization'))
 
@@ -63,7 +65,14 @@ export async function authenticate(request: Request): Promise<{
     throw new HttpError(401, 'Sign in to continue.')
   }
 
-  return { client, userId: data.user.id, email }
+  const fullName = data.user.user_metadata?.full_name
+
+  return {
+    client,
+    userId: data.user.id,
+    email,
+    name: typeof fullName === 'string' ? fullName : null,
+  }
 }
 
 export function userDb(client: SupabaseClient): UserDb {
@@ -93,10 +102,14 @@ export function userDb(client: SupabaseClient): UserDb {
 export function adminDb(admin: SupabaseClient): AdminDb {
   return {
     accountState: (email) => admin.rpc('account_state', { p_email: email }),
-    inviteUserByEmail: async (email) => {
-      const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: siteUrl() })
+    createInviteToken: async (email) => {
+      const { data, error } = await admin.auth.admin.generateLink({
+        type: 'invite',
+        email,
+        options: { redirectTo: siteUrl() },
+      })
 
-      return { error }
+      return { tokenHash: data?.properties?.hashed_token ?? null, error }
     },
     uploadLogo: async (path, svg) => {
       const { error } = await admin.storage
@@ -156,6 +169,18 @@ export async function smtpTransport(): Promise<MailTransport> {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        // The logo travels inside the message, so it shows without "load images" and without a
+        // request to any server.
+        attachments: [
+          {
+            filename: 'teambuilder.png',
+            content: BRAND_MARK_PNG_BASE64,
+            encoding: 'base64',
+            contentType: 'image/png',
+            cid: BRAND_MARK_CID,
+            contentDisposition: 'inline',
+          },
+        ],
       })
     },
   }

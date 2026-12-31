@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   INVITE_RESPONSE,
   changeLogo,
+  inviteLink,
   inviteMember,
   runMaintenance,
   type AdminDb,
@@ -32,7 +33,7 @@ function userDb(overrides: Partial<UserDb> = {}): UserDb {
 function adminDb(overrides: Partial<AdminDb> = {}): AdminDb {
   return {
     accountState: stub(() => ok('none')),
-    inviteUserByEmail: stub(() => Promise.resolve({ error: null })),
+    createInviteToken: stub(() => Promise.resolve({ tokenHash: 'hash-123', error: null })),
     uploadLogo: stub(() => Promise.resolve({ error: null })),
     removeLogo: stub(() => Promise.resolve({ error: null })),
     claimNotifications: stub(() => ok([])),
@@ -62,34 +63,74 @@ const SITE = 'https://example.github.io/TeamBuilder/'
 
 describe('inviteMember', () => {
   const input = { organizationId: ORG, email: ' New@Example.com ', role: 'member' }
+  const boss = { name: 'Bo Boss', email: 'boss@example.com' }
 
-  it('invites a new address through Supabase and sends no extra mail', async () => {
+  it('sends one branded invitation for a new address, with a personal sign-up link and no Supabase mail', async () => {
     const user = userDb()
     const admin = adminDb()
     const mail = mailer()
 
-    await expect(inviteMember(input, user, admin, mail, SITE, 'boss@example.com')).resolves.toEqual(
+    await expect(inviteMember(input, user, admin, mail, SITE, boss)).resolves.toEqual(
       INVITE_RESPONSE,
     )
 
     expect(user.createInvitation).toHaveBeenCalledWith(ORG, 'new@example.com', 'member')
-    expect(admin.inviteUserByEmail).toHaveBeenCalledWith('new@example.com')
-    expect(mail.sent).toHaveLength(0)
+    expect(admin.createInviteToken).toHaveBeenCalledWith('new@example.com')
+    expect(mail.sent).toHaveLength(1)
+
+    const [message] = mail.sent
+    expect(message?.to).toBe('new@example.com')
+    expect(message?.subject).toBe('Bo Boss invited you to Acme on TeamBuilder')
+    expect(message?.text).toContain(
+      'Bo Boss (boss@example.com) invited you to join Acme on TeamBuilder',
+    )
+    expect(message?.html).toContain('Bo Boss (boss@example.com)')
+    expect(message?.html).toContain('Acme')
+    expect(message?.html).toContain('TeamBuilder')
+    expect(message?.html).toContain('src="cid:teambuilder-logo"')
+    expect(message?.text).toContain(`${SITE}?token_hash=hash-123&type=invite`)
+    expect(message?.html).toContain(
+      `${SITE}?token_hash=hash-123${String.fromCharCode(38)}amp;type=invite`,
+    )
   })
 
-  it('sends a notice with no link to anything but the site when the account already exists', async () => {
+  it('names the platform, the organization and the person in the subject and the body', async () => {
+    const mail = mailer()
+
+    await inviteMember(input, userDb(), adminDb(), mail, SITE, boss)
+
+    const message = mail.sent[0]!
+    for (const part of ['TeamBuilder', 'Acme', 'Bo Boss', 'boss@example.com']) {
+      expect(`${message.subject}\n${message.text}`).toContain(part)
+    }
+  })
+
+  it('falls back to the address when the inviter has no name', async () => {
+    const mail = mailer()
+
+    await inviteMember(input, userDb(), adminDb(), mail, SITE, {
+      name: null,
+      email: 'boss@example.com',
+    })
+
+    expect(mail.sent[0]?.subject).toBe('boss@example.com invited you to Acme on TeamBuilder')
+    expect(mail.sent[0]?.text).toContain('boss@example.com invited you to join Acme')
+  })
+
+  it('points an existing account at the site, with no sign-up token', async () => {
     const admin = adminDb({ accountState: stub(() => ok('confirmed')) })
     const mail = mailer()
 
-    await expect(
-      inviteMember(input, userDb(), admin, mail, SITE, 'boss@example.com'),
-    ).resolves.toEqual(INVITE_RESPONSE)
+    await expect(inviteMember(input, userDb(), admin, mail, SITE, boss)).resolves.toEqual(
+      INVITE_RESPONSE,
+    )
 
-    expect(admin.inviteUserByEmail).not.toHaveBeenCalled()
+    expect(admin.createInviteToken).not.toHaveBeenCalled()
     expect(mail.sent).toHaveLength(1)
     expect(mail.sent[0]?.to).toBe('new@example.com')
-    expect(mail.sent[0]?.text).toContain('boss@example.com invited you to join Acme')
-    expect(mail.sent[0]?.text).not.toMatch(/token|code=|type=invite/i)
+    expect(mail.sent[0]?.text).toContain('Bo Boss (boss@example.com) invited you to join Acme')
+    expect(mail.sent[0]?.text).toContain('open Invitations')
+    expect(mail.sent[0]?.text).not.toMatch(/token_hash|type=invite/i)
     expect(mail.sent[0]?.html.match(/href="([^"]*)"/g)).toEqual([`href="${SITE}"`])
   })
 
@@ -104,7 +145,7 @@ describe('inviteMember', () => {
           adminDb({ accountState: stub(() => ok(state)) }),
           mailer(),
           SITE,
-          'boss@example.com',
+          boss,
         ),
       )
     }
@@ -112,15 +153,17 @@ describe('inviteMember', () => {
     expect(new Set(answers.map((item) => JSON.stringify(item))).size).toBe(1)
   })
 
-  it('re-invites an unconfirmed account', async () => {
+  it('re-invites an unconfirmed account with a fresh link', async () => {
     const admin = adminDb({ accountState: stub(() => ok('unconfirmed')) })
+    const mail = mailer()
 
-    await inviteMember(input, userDb(), admin, mailer(), SITE, 'boss@example.com')
+    await inviteMember(input, userDb(), admin, mail, SITE, boss)
 
-    expect(admin.inviteUserByEmail).toHaveBeenCalledOnce()
+    expect(admin.createInviteToken).toHaveBeenCalledOnce()
+    expect(mail.sent[0]?.text).toContain('token_hash=hash-123')
   })
 
-  it('never touches Supabase or mail when the database refuses the invitation', async () => {
+  it('never touches the login service or mail when the database refuses the invitation', async () => {
     const admin = adminDb()
     const mail = mailer()
 
@@ -133,22 +176,23 @@ describe('inviteMember', () => {
     ] as const) {
       const user = userDb({ createInvitation: stub(() => fail(code, 'denied')) })
 
-      await expect(
-        inviteMember(input, user, admin, mail, SITE, 'boss@example.com'),
-      ).rejects.toMatchObject({ status })
+      await expect(inviteMember(input, user, admin, mail, SITE, boss)).rejects.toMatchObject({
+        status,
+      })
     }
 
     expect(admin.accountState).not.toHaveBeenCalled()
-    expect(admin.inviteUserByEmail).not.toHaveBeenCalled()
+    expect(admin.createInviteToken).not.toHaveBeenCalled()
     expect(mail.sent).toHaveLength(0)
   })
 
   it('asks for step-up with a machine-readable hint', async () => {
     const user = userDb({ createInvitation: stub(() => fail('42501', 'x', 'step_up_required')) })
 
-    await expect(
-      inviteMember(input, user, adminDb(), mailer(), SITE, 'boss@example.com'),
-    ).rejects.toMatchObject({ status: 403, code: 'step_up_required' })
+    await expect(inviteMember(input, user, adminDb(), mailer(), SITE, boss)).rejects.toMatchObject({
+      status: 403,
+      code: 'step_up_required',
+    })
   })
 
   it.each([
@@ -164,33 +208,72 @@ describe('inviteMember', () => {
     const user = userDb()
     const admin = adminDb()
 
-    await expect(
-      inviteMember(bad, user, admin, mailer(), SITE, 'boss@example.com'),
-    ).rejects.toThrow(HttpError)
+    await expect(inviteMember(bad, user, admin, mailer(), SITE, boss)).rejects.toThrow(HttpError)
     expect(user.createInvitation).not.toHaveBeenCalled()
     expect(admin.accountState).not.toHaveBeenCalled()
   })
 
-  it('reports a delivery failure without leaking provider details', async () => {
+  it('reports a link failure without leaking provider details, and sends nothing', async () => {
     const admin = adminDb({
-      inviteUserByEmail: stub(() =>
-        Promise.resolve({ error: { message: 'smtp password wrong', status: 500 } }),
+      createInviteToken: stub(() =>
+        Promise.resolve({
+          tokenHash: null,
+          error: { message: 'smtp password wrong', status: 500 },
+        }),
       ),
     })
+    const mail = mailer()
 
-    await expect(
-      inviteMember(input, userDb(), admin, mailer(), SITE, 'boss@example.com'),
-    ).rejects.toMatchObject({ status: 502, message: expect.not.stringContaining('password') })
+    await expect(inviteMember(input, userDb(), admin, mail, SITE, boss)).rejects.toMatchObject({
+      status: 502,
+      message: expect.not.stringContaining('password'),
+    })
+    expect(mail.sent).toHaveLength(0)
   })
 
-  it('treats "already registered" from Supabase as success', async () => {
+  it('refuses to send an invitation with no usable link', async () => {
     const admin = adminDb({
-      inviteUserByEmail: stub(() => Promise.resolve({ error: { status: 422 } })),
+      createInviteToken: stub(() => Promise.resolve({ tokenHash: null, error: null })),
     })
+    const mail = mailer()
 
-    await expect(
-      inviteMember(input, userDb(), admin, mailer(), SITE, 'boss@example.com'),
-    ).resolves.toEqual(INVITE_RESPONSE)
+    await expect(inviteMember(input, userDb(), admin, mail, SITE, boss)).rejects.toMatchObject({
+      status: 502,
+    })
+    expect(mail.sent).toHaveLength(0)
+  })
+
+  it('treats "already registered" as an existing account and still tells the person', async () => {
+    const admin = adminDb({
+      createInviteToken: stub(() => Promise.resolve({ tokenHash: null, error: { status: 422 } })),
+    })
+    const mail = mailer()
+
+    await expect(inviteMember(input, userDb(), admin, mail, SITE, boss)).resolves.toEqual(
+      INVITE_RESPONSE,
+    )
+    expect(mail.sent).toHaveLength(1)
+    expect(mail.sent[0]?.text).not.toMatch(/token_hash/)
+  })
+
+  it('reports a mail delivery failure without leaking provider details', async () => {
+    const mail: MailTransport = {
+      send: stub(() => Promise.reject(new Error('535 bad credentials for app.teambuilder'))),
+    }
+
+    await expect(inviteMember(input, userDb(), adminDb(), mail, SITE, boss)).rejects.toMatchObject({
+      status: 502,
+      message: expect.not.stringContaining('credentials'),
+    })
+  })
+
+  it('builds the link on the site address and escapes the token', () => {
+    expect(inviteLink('https://x.example/app/', 'a b&c')).toBe(
+      'https://x.example/app/?token_hash=a%20b%26c&type=invite',
+    )
+    expect(inviteLink('https://x.example/app/?v=1', 'abc')).toBe(
+      'https://x.example/app/?v=1&token_hash=abc&type=invite',
+    )
   })
 })
 
@@ -343,31 +426,30 @@ describe('runMaintenance', () => {
     ...extra,
   })
 
-  it('mails the owner when an admin is granted by someone else', async () => {
+  it('sends no e-mail for a role change, even if an old admin notice is still queued', async () => {
     const admin = adminDb({ claimNotifications: stub(() => ok([row('admin_granted')])) })
     const mail = mailer()
 
     const report = await runMaintenance(admin, mail, SITE)
 
-    expect(mail.sent).toHaveLength(1)
-    expect(mail.sent[0]?.to).toBe('owner@example.com')
-    expect(mail.sent[0]?.text).toContain('target@example.com is now an admin of Acme')
-    expect(report.mailed).toBe(1)
+    expect(mail.sent).toHaveLength(0)
+    expect(report.mailed).toBe(0)
     expect(admin.completeNotification).toHaveBeenCalledWith(1, true)
   })
 
-  it('does not tell owners about admins they granted themselves', async () => {
+  it('mails an ownership request to the person asked', async () => {
     const admin = adminDb({
-      claimNotifications: stub(() =>
-        ok([row('admin_granted', { actor_email: 'owner@example.com' })]),
-      ),
+      claimNotifications: stub(() => ok([row('ownership_transfer_requested')])),
     })
     const mail = mailer()
 
-    await runMaintenance(admin, mail, SITE)
+    const report = await runMaintenance(admin, mail, SITE)
 
-    expect(mail.sent).toHaveLength(0)
-    expect(admin.completeNotification).toHaveBeenCalledWith(1, true)
+    expect(mail.sent).toHaveLength(1)
+    expect(mail.sent[0]?.to).toBe('target@example.com')
+    expect(mail.sent[0]?.subject).toContain('owner of Acme on TeamBuilder')
+    expect(mail.sent[0]?.html).toContain('src="cid:teambuilder-logo"')
+    expect(report.mailed).toBe(1)
   })
 
   it('sends deletion notices and reminders with the purge date', async () => {

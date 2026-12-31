@@ -264,9 +264,20 @@ Organization lifecycle (all through RPCs, never direct writes):
 - Create: `create_organization(name)` needs a grant for the caller's confirmed e-mail (set by the
   operator with `npm run ops:grant-org`), consumes it, and makes the caller the owner.
 - Join: `create_invitation` (admin or member, never owner), `my_pending_invitations`,
-  `accept_invitation`, `decline_invitation`, `revoke_invitation`, `list_invitations`. An
-  invitation has no token: it is bound to the signed-in user's confirmed e-mail and expires after
-  seven days.
+  `claim_my_invitations`, `accept_invitation`, `decline_invitation`, `revoke_invitation`,
+  `list_invitations`. An invitation is bound to the signed-in user's confirmed e-mail and expires
+  after seven days. `create_invitation` records whether the address already had a confirmed account
+  (`auto_join`): if not, the person joins by following the e-mailed link, setting a password, and
+  finishing any required second factor (`claim_my_invitations`, called by the organizations store
+  before it reads memberships, best effort and silent at aal1 while MFA is required). If they did,
+  they accept on the Invitations page. A joined person sees a one-time welcome banner. Role changes
+  send no e-mail.
+- The invitation e-mail is sent by `invite-member` through our SMTP account (not by Supabase): it
+  creates the unconfirmed account and a one-time token with `generateLink`, and builds a link to the
+  site root (`?token_hash=...&type=invite`) that the app redeems only when the person presses Continue,
+  so a mail scanner cannot use it up. The message (`_shared/mail.ts`) names the platform, the
+  organization and the inviter (their chosen name next to the address they signed in with), carries the
+  logo as an inline attachment, and has a plain-text part.
 - Manage: `list_members` (admins also see e-mails), `change_member_role`, `remove_member`,
   `leave_organization`, `rename_organization`, `request_ownership_transfer`,
   `accept_ownership_transfer`, `cancel_ownership_transfer`, `record_export`, `list_audit_log`.
