@@ -392,6 +392,13 @@ npm run build
   anywhere and it needs no credentials.
 - `scripts/ops-schedule-jobs.mjs` — prints the pg_cron SQL that calls `organization-maintenance`;
   the secret is read from the Vault by the SQL, never written into it.
+- `scripts/csp.mjs` (types in `csp.d.mts`) — builds the Content Security Policy from the built page and
+  injects it as a `<meta>` tag; `scripts/postbuild.mjs` calls it. A new inline script or external host
+  must be added here and in `csp.spec.ts`. `index.html`'s boot script also breaks out of frames.
+- `src/lib/chunk-error.ts` — recognizes a failed lazy-chunk load (a stale build after a deploy) so the
+  router can reload once instead of showing a blank page.
+- `docs/RUNBOOKS.md` — operator steps, production rollout, and privacy notice items;
+  `AGENT_SECURITY_REPORT.md` — the latest security review.
 - `supabase/tests/database/` — pgTAP suites: `00_security_baseline` (RLS, exact grant matrix,
   function allowlists, pinned `search_path`), `01_cross_tenant_isolation`, `02_role_matrix`, and
   `03` to `07` for the lifecycle. A new table, grant, or callable function must update them in the
@@ -477,6 +484,14 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
 - Every tenant table carries `organization_id`; client inserts send it explicitly, every
   query filters by it, and composite foreign keys `(organization_id, board_id)` prevent
   cross-organization child rows. A trigger makes `organization_id` immutable after insert.
+- Delete a stored file before its row (`deleteApplicant`, `deleteBoard`, the purge function): storage
+  policies find the owner through the row, so the reverse order silently removes nothing. A failed
+  removal keeps the row. Signed URLs last 120 seconds and are never cached.
+- Any store that fetches organization data checks `activeOrganizationId` after each await and drops a
+  stale response (epoch guard), with a delayed-response test in `org-switch-race.spec.ts`. The OCR cache
+  is cleared by `resetDataStores()`.
+- Edge Functions trust localhost origins only against a local stack (`defaultOrigins`); never hardcode
+  them.
 - Storage object paths stay `<applicant-id>/cv.pdf` and `<board-id>/job-spec.pdf`; storage
   policies resolve the role from those ids through `private.can_use_storage_object`, which
   also rejects any other object name on insert and update. Keep existing paths so that helper

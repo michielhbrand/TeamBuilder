@@ -135,7 +135,12 @@ describe('storage store', () => {
 
     expect(uploaded).toBe(true)
     expect(mocks.uploadBoardJobSpec).toHaveBeenCalledWith(board.id, expect.any(File))
-    expect(mocks.updateBoardJobSpec).toHaveBeenCalledWith(board.id, 'b1/job-spec.pdf', 'Role.pdf')
+    expect(mocks.updateBoardJobSpec).toHaveBeenCalledWith(
+      'org-1',
+      board.id,
+      'b1/job-spec.pdf',
+      'Role.pdf',
+    )
     expect(board.jobSpecPath).toBe('b1/job-spec.pdf')
     expect(board.jobSpecName).toBe('Role.pdf')
 
@@ -143,7 +148,7 @@ describe('storage store', () => {
 
     expect(removed).toBe(true)
     expect(mocks.deleteBoardJobSpec).toHaveBeenCalledWith('b1/job-spec.pdf')
-    expect(mocks.updateBoardJobSpec).toHaveBeenLastCalledWith(board.id, null, null)
+    expect(mocks.updateBoardJobSpec).toHaveBeenLastCalledWith('org-1', board.id, null, null)
     expect(board.jobSpecPath).toBeNull()
   })
 

@@ -298,6 +298,38 @@ describe('boards store', () => {
     expect(mocks.deleteBoardJobSpec).toHaveBeenCalledWith('b1/job-spec.pdf')
   })
 
+  it('removes the files BEFORE the board row, because storage can no longer find the owner after', async () => {
+    mocks.fetchBoards.mockResolvedValue([
+      makeBoard({
+        jobSpecPath: 'b1/job-spec.pdf',
+        candidates: [makeCandidate({ cvPath: 'c1/cv.pdf' })],
+      }),
+    ])
+    const store = await initializedStore()
+
+    await store.deleteBoard(store.boards[0]!.id)
+
+    const order = (fn: { mock: { invocationCallOrder: number[] } }) =>
+      fn.mock.invocationCallOrder[0]!
+    expect(order(mocks.deleteApplicantCv)).toBeLessThan(order(mocks.deleteBoard))
+    expect(order(mocks.deleteBoardJobSpec)).toBeLessThan(order(mocks.deleteBoard))
+  })
+
+  it('keeps the board when a file cannot be removed, so nothing is orphaned and the delete can be retried', async () => {
+    mocks.fetchBoards.mockResolvedValue([
+      makeBoard({ candidates: [makeCandidate({ cvPath: 'c1/cv.pdf' })] }),
+    ])
+    mocks.deleteApplicantCv.mockRejectedValue(new Error('storage unavailable'))
+    const store = await initializedStore()
+
+    const deleted = await store.deleteBoard(store.boards[0]!.id)
+
+    expect(deleted).toBe(false)
+    expect(mocks.deleteBoard).not.toHaveBeenCalled()
+    expect(store.boards).toHaveLength(1)
+    expect(store.error).toContain('storage unavailable')
+  })
+
   it('adds a new column at the end of the board', async () => {
     const store = await initializedStore()
     const board = store.boards[0]

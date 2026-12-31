@@ -291,6 +291,23 @@ function openOcrCache(): Promise<IDBDatabase | null> {
   })
 }
 
+// OCR text is a copy of a CV on this device. It is removed when the person signs out or switches
+// organization, so the next person to use the browser, or another organization, cannot find it.
+export async function clearOcrCache(): Promise<void> {
+  if (typeof indexedDB === 'undefined') {
+    return
+  }
+
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.deleteDatabase(OCR_CACHE_DB)
+
+    request.onsuccess = () => resolve()
+    request.onerror = () => resolve()
+    // Another tab holding the database open delays the delete; do not wait for it forever.
+    request.onblocked = () => resolve()
+  })
+}
+
 async function readOcrCache(key: string): Promise<Record<number, string> | null> {
   const db = await openOcrCache()
 

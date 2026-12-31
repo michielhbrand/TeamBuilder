@@ -233,9 +233,16 @@ export const useApplicantsStore = defineStore('applicants', () => {
     }
 
     const cvPath = context.candidate.cvPath
+    let fileRemoved = false
 
     try {
       clearSaveTimer(candidateId)
+
+      if (cvPath) {
+        await useStorageStore().removeCvObjects([cvPath])
+        fileRemoved = true
+      }
+
       await api.deleteApplicant(organizationId, candidateId)
       context.board.candidates = context.board.candidates.filter(
         (candidate) => candidate.id !== candidateId,
@@ -246,12 +253,17 @@ export const useApplicantsStore = defineStore('applicants', () => {
       setSaveStatus(candidateId, 'idle')
       useApplicantActivityStore().forgetCandidate(candidateId)
 
-      if (cvPath) {
-        await useStorageStore().removeCvObjectsQuietly([cvPath])
-      }
-
       return true
     } catch (caught) {
+      if (fileRemoved) {
+        // The file is gone but the applicant remains: do not leave a link to a missing file.
+        context.candidate.cvPath = null
+        context.candidate.cvName = null
+        void api
+          .updateApplicant(organizationId, candidateId, { cvPath: null, cvName: null })
+          .catch(() => undefined)
+      }
+
       error.value = errorMessage(caught)
       return false
     }

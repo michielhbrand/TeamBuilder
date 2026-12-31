@@ -179,6 +179,10 @@ export const useFitStore = defineStore('fit', () => {
         applicantId,
       )
 
+      if (organizations.activeOrganizationId !== organizationId) {
+        return undefined
+      }
+
       if (analysis) {
         analyses.value = { ...analyses.value, [applicantId]: analysis }
         await updateProfileStale(applicantId)
@@ -187,6 +191,10 @@ export const useFitStore = defineStore('fit', () => {
       loaded.value = { ...loaded.value, [applicantId]: true }
       return analysis
     } catch (caught) {
+      if (organizations.activeOrganizationId !== organizationId) {
+        return undefined
+      }
+
       setError(
         applicantId,
         friendlyError(
@@ -195,7 +203,9 @@ export const useFitStore = defineStore('fit', () => {
       )
       return undefined
     } finally {
-      setLoading(applicantId, false)
+      if (organizations.activeOrganizationId === organizationId) {
+        setLoading(applicantId, false)
+      }
     }
   }
 
@@ -211,6 +221,11 @@ export const useFitStore = defineStore('fit', () => {
 
     try {
       const items = await api.fetchBoardFitAnalyses(organizationId, boardId)
+
+      if (organizations.activeOrganizationId !== organizationId) {
+        return
+      }
+
       const nextAnalyses = { ...analyses.value }
       const nextLoaded = { ...loaded.value }
 
@@ -224,6 +239,10 @@ export const useFitStore = defineStore('fit', () => {
       boardLoaded.value = { ...boardLoaded.value, [boardId]: true }
       await Promise.all(items.map((analysis) => updateProfileStale(analysis.applicantId)))
     } catch (caught) {
+      if (organizations.activeOrganizationId !== organizationId) {
+        return
+      }
+
       boardErrors.value = {
         ...boardErrors.value,
         [boardId]: friendlyError(
@@ -231,7 +250,9 @@ export const useFitStore = defineStore('fit', () => {
         ),
       }
     } finally {
-      boardLoading.value = { ...boardLoading.value, [boardId]: false }
+      if (organizations.activeOrganizationId === organizationId) {
+        boardLoading.value = { ...boardLoading.value, [boardId]: false }
+      }
     }
   }
 

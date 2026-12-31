@@ -13,25 +13,19 @@ export const useStorageStore = defineStore('storage', () => {
   const organizations = useOrganizationsStore()
   const error = ref<string | null>(null)
 
-  async function removeCvObjectsQuietly(paths: string[]): Promise<void> {
+  // These run BEFORE the applicant or board row is deleted. Storage permission is looked up through that
+  // row, so once it is gone a delete is silently refused and the personal data would stay in the bucket
+  // forever. A failure here aborts the deletion; removing a file that is already gone is not an error,
+  // so a retry is safe.
+  async function removeCvObjects(paths: string[]): Promise<void> {
     for (const path of paths) {
-      try {
-        await api.deleteApplicantCv(path)
-      } catch {
-        // The applicant is already deleted; a missing object is not actionable here.
-      }
+      await api.deleteApplicantCv(path)
     }
   }
 
-  async function removeJobSpecQuietly(path: string | null): Promise<void> {
-    if (!path) {
-      return
-    }
-
-    try {
+  async function removeJobSpecObject(path: string | null): Promise<void> {
+    if (path) {
       await api.deleteBoardJobSpec(path)
-    } catch {
-      // The board is already deleted; a missing object is not actionable here.
     }
   }
 
@@ -49,7 +43,9 @@ export const useStorageStore = defineStore('storage', () => {
       const uploaded = await api.uploadApplicantCv(candidateId, file)
 
       if (previousPath && previousPath !== uploaded.path) {
-        await removeCvObjectsQuietly([previousPath])
+        // The applicant still exists, so a failed clean-up of the replaced file is not worth failing the
+        // upload for (the new file has the same path in practice, so this rarely runs at all).
+        await removeCvObjects([previousPath]).catch(() => undefined)
       }
 
       candidate.cvPath = uploaded.path
@@ -111,15 +107,16 @@ export const useStorageStore = defineStore('storage', () => {
 
   async function uploadJobSpec(boardId: string, file: File): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const board = boards.boardById(boardId)
 
-    if (!board) {
+    if (!organizationId || !board) {
       return false
     }
 
     try {
       const uploaded = await api.uploadBoardJobSpec(boardId, file)
-      await api.updateBoardJobSpec(boardId, uploaded.path, uploaded.name)
+      await api.updateBoardJobSpec(organizationId, boardId, uploaded.path, uploaded.name)
       board.jobSpecPath = uploaded.path
       board.jobSpecName = uploaded.name
       return true
@@ -131,16 +128,17 @@ export const useStorageStore = defineStore('storage', () => {
 
   async function removeJobSpec(boardId: string): Promise<boolean> {
     error.value = null
+    const organizationId = organizations.activeOrganizationId
     const board = boards.boardById(boardId)
     const path = board?.jobSpecPath
 
-    if (!board || !path) {
+    if (!organizationId || !board || !path) {
       return false
     }
 
     try {
       await api.deleteBoardJobSpec(path)
-      await api.updateBoardJobSpec(boardId, null, null)
+      await api.updateBoardJobSpec(organizationId, boardId, null, null)
       board.jobSpecPath = null
       board.jobSpecName = null
       return true
@@ -178,8 +176,8 @@ export const useStorageStore = defineStore('storage', () => {
 
   return {
     error,
-    removeCvObjectsQuietly,
-    removeJobSpecQuietly,
+    removeCvObjects,
+    removeJobSpecObject,
     uploadCv,
     removeCv,
     cvSignedUrl,

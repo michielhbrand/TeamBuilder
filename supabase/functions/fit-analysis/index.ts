@@ -19,14 +19,12 @@ import {
   type RequirementSet,
 } from './requirements.ts'
 import { ModelResultError, validateModelResult } from './validate.ts'
+import { defaultOrigins, parseAllowedOrigins } from '../_shared/http.ts'
 
-const ALLOWED_ORIGINS = new Set([
-  'https://michielhbrand.github.io',
-  'http://localhost:3000',
-  'http://localhost:5173',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:5173',
-])
+const ALLOWED_ORIGINS = parseAllowedOrigins(
+  Deno.env.get('ALLOWED_ORIGINS'),
+  defaultOrigins(Deno.env.get('SUPABASE_URL')),
+)
 
 interface ApplicantRow {
   id: string

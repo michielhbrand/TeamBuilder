@@ -541,22 +541,24 @@ database enforces (fail closed).
 
 ### Phase 6: hardening and cleanup
 
-- [ ] Signed URLs: 120 seconds, created on demand, never cached.
-- [ ] `storage-api.ts` job-spec update filters by organization; delete the CV object before the
+- [x] Signed URLs: 120 seconds, created on demand, never cached.
+- [x] `storage-api.ts` job-spec update filters by organization; delete the CV object before the
       applicant row; add object-name regexes to storage policies if not already done.
-- [ ] Clear the OCR IndexedDB cache on sign-out and organization switch (personal data at rest).
-- [ ] Request-epoch guard so a slow response from the previous organization can never populate
+- [x] Clear the OCR IndexedDB cache on sign-out and organization switch (personal data at rest).
+- [x] Request-epoch guard so a slow response from the previous organization can never populate
       the new one (unit test with delayed mocks).
-- [ ] Evaluate a `<meta http-equiv="Content-Security-Policy">` and report what GitHub Pages cannot
-      enforce; decide on a header-capable host if the risk is not acceptable.
-- [ ] Dependency audit in CI (`npm audit --omit=dev`), secret scanning, Dependabot.
-- [ ] Final external-style review: run the `cp-code-audit` and `security-audit` skills.
+- [x] Evaluate a `<meta http-equiv="Content-Security-Policy">` and report what GitHub Pages cannot
+      enforce; decide on a header-capable host if the risk is not acceptable. (Shipped; framing is
+      covered by a best-effort script only, see ADR-031. A custom domain would close it.)
+- [x] Dependency audit in CI (`npm audit --omit=dev`), secret scanning, Dependabot.
+- [x] Final external-style review: the `security-audit` skill was run (`AGENT_SECURITY_REPORT.md`).
+      The `cp-code-audit` skill was not run; do it before the first paying client if wanted.
 
 ### Phase 7: documentation and rollout
 
-- [ ] Move durable facts into `docs/ARCHITECTURE.md`, `AGENTS.md`, `docs/DECISIONS.md`,
+- [x] Move durable facts into `docs/ARCHITECTURE.md`, `AGENTS.md`, `docs/DECISIONS.md`,
       `README.md`; add `docs/RUNBOOKS.md` from section 11.
-- [ ] Privacy notice items: Kilo, backups, retention, deletion grace period.
+- [x] Privacy notice items: Kilo, backups, retention, deletion grace period (`docs/RUNBOOKS.md`).
 - [ ] Staging soak (at least one week with two real accounts in two organizations), then
       production, then remove the operator pre-step instructions.
 

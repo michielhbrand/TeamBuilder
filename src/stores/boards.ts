@@ -39,12 +39,22 @@ export const useBoardsStore = defineStore('boards', () => {
     error.value = null
 
     try {
-      boards.value = await api.fetchBoards(organizationId)
-      initialized.value = true
+      const fetched = await api.fetchBoards(organizationId)
+
+      // The person may have switched organization while this was loading. Their answer then belongs to
+      // the other organization and must never be shown under this one.
+      if (organizations.activeOrganizationId === organizationId) {
+        boards.value = fetched
+        initialized.value = true
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      loading.value = false
+      if (organizations.activeOrganizationId === organizationId) {
+        loading.value = false
+      }
     }
   }
 
@@ -105,12 +115,19 @@ export const useBoardsStore = defineStore('boards', () => {
 
     try {
       const remote = await api.fetchBoards(organizationId)
-      applyRemoteBoards(remote)
-      error.value = null
+
+      if (organizations.activeOrganizationId === organizationId) {
+        applyRemoteBoards(remote)
+        error.value = null
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      refreshing.value = false
+      if (organizations.activeOrganizationId === organizationId) {
+        refreshing.value = false
+      }
     }
   }
 
@@ -179,13 +196,14 @@ export const useBoardsStore = defineStore('boards', () => {
     const candidateIds = board?.candidates.map((candidate) => candidate.id) ?? []
 
     try {
+      // Files first: once the board is deleted, storage can no longer tell who may delete them.
+      const storage = useStorageStore()
+      await storage.removeCvObjects(cvPaths)
+      await storage.removeJobSpecObject(jobSpecPath)
       await api.deleteBoard(organizationId, id)
       boards.value = boards.value.filter((item) => item.id !== id)
       useApplicantsStore().forgetCandidates(candidateIds)
       useApplicantActivityStore().forgetCandidates(candidateIds)
-      const storage = useStorageStore()
-      await storage.removeCvObjectsQuietly(cvPaths)
-      await storage.removeJobSpecQuietly(jobSpecPath)
       return true
     } catch (caught) {
       error.value = errorMessage(caught)

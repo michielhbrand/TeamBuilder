@@ -1,19 +1,14 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { BRAND_MARK_CID, BRAND_MARK_PNG_BASE64 } from './brand.ts'
 import type { AdminDb, UserDb } from './flows.ts'
-import { HttpError, bearerOnly, parseAllowedOrigins } from './http.ts'
+import { HttpError, bearerOnly, defaultOrigins, parseAllowedOrigins } from './http.ts'
 import type { MailMessage, MailTransport } from './mail.ts'
 
-export const DEFAULT_ORIGINS = [
-  'https://michielhbrand.github.io',
-  'http://localhost:3000',
-  'http://localhost:5173',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:5173',
-]
-
 export function allowedOrigins(): Set<string> {
-  return parseAllowedOrigins(Deno.env.get('ALLOWED_ORIGINS'), DEFAULT_ORIGINS)
+  return parseAllowedOrigins(
+    Deno.env.get('ALLOWED_ORIGINS'),
+    defaultOrigins(Deno.env.get('SUPABASE_URL')),
+  )
 }
 
 export function requiredEnv(name: string): string {

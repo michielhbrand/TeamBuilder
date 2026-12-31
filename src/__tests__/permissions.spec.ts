@@ -64,7 +64,7 @@ const writes: [string, Call][] = [
   ['uploadApplicantCv', () => storage.uploadApplicantCv('a1', file)],
   ['deleteApplicantCv', () => storage.deleteApplicantCv('a1/cv.pdf')],
   ['uploadBoardJobSpec', () => storage.uploadBoardJobSpec('b1', file)],
-  ['updateBoardJobSpec', () => storage.updateBoardJobSpec('b1', {} as never, {} as never)],
+  ['updateBoardJobSpec', () => storage.updateBoardJobSpec('org-1', 'b1', null, null)],
   ['deleteBoardJobSpec', () => storage.deleteBoardJobSpec('b1/job-spec.pdf')],
   ['analyzeApplicantFit', () => fit.analyzeApplicantFit({} as never)],
 ]

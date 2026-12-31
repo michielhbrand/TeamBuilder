@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <script>
       ;(function () {
+        if (window.top !== window.self) {
+          document.documentElement.style.display = 'none'
+          try {
+            window.top.location.replace(window.self.location.href)
+          } catch (error) {
+            return
+          }
+        }
+
         var base = '%BASE_URL%'
         var target = new URLSearchParams(window.location.search).get('__tb_path')
 

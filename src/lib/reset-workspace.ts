@@ -1,3 +1,4 @@
+import { clearOcrCache } from '@/lib/pdf-text'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
@@ -10,6 +11,7 @@ import { useStorageStore } from '@/stores/storage'
 import { useUndoStore } from '@/stores/undo'
 
 export function resetDataStores(): void {
+  void clearOcrCache()
   useOrganizationAdminStore().reset()
   useBoardsStore().reset()
   useApplicantsStore().reset()

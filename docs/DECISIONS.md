@@ -438,3 +438,44 @@ Dates use ISO 8601. Status values are proposed, accepted, superseded, or depreca
   the dependency.
   The downloaded file is personal data outside the app's control. Revisit with a backend
   function if scheduled or emailed reports are wanted.
+
+## ADR-030: Organizations with database-enforced roles
+
+- **Status:** Accepted
+- **Context:** The product started as one shared workspace. Clients need isolated data and
+  different permissions, and the browser cannot be trusted to enforce either.
+- **Decision:** Every tenant table carries `organization_id` with composite foreign keys. Roles
+  (`owner`, `admin`, `member`) are read live from `public.organization_members` by `private` helper
+  functions used in every policy and RPC; they never come from a JWT claim or the client. Organizations,
+  memberships, invitations, and ownership transfers change only through audited, rate-limited RPCs.
+  Signing in with an invited, confirmed address joins the organization (`claim_my_invitations`), after any
+  required second factor. Multi-factor enforcement is a database switch that ships off.
+- **Consequences:** The UI follows the database (controls are disabled, writes also guarded in the API
+  modules), a new table or function must update the pgTAP baseline, and operators run SQL for the owner
+  pre-step and for MFA enforcement. Details: `docs/MULTI_TENANCY_PLAN.md`.
+
+## ADR-031: A meta Content Security Policy, and why it is enough on GitHub Pages
+
+- **Status:** Accepted
+- **Context:** GitHub Pages cannot set response headers, so a CSP header and `frame-ancestors` are not
+  available.
+- **Decision:** `scripts/postbuild.mjs` computes a policy from the built page and injects it as the first
+  element in `<head>`: no `eval`, one hashed inline boot script, network limited to our Supabase project and
+  the leaked-password check, `object-src 'none'`. It was verified in headless Chromium against the real flows
+  (0 violations) and against simulated attacks (all blocked). A small boot-script check breaks out of frames.
+- **Consequences:** `frame-ancestors`, `report-uri`, and `sandbox` are ignored in a meta policy, so framing is
+  prevented only by the script (best effort). `style-src` keeps `'unsafe-inline'` because Vuetify writes inline
+  styles. A host that sets headers (a custom domain behind a CDN) would remove both limits. Changing the inline
+  script changes its hash automatically; a new inline script or a new external host must be added to
+  `scripts/csp.mjs` and its test.
+
+## ADR-032: Delete stored files before the row
+
+- **Status:** Accepted
+- **Context:** Storage policies find the owner through the applicant or board row. Deleting the row first made
+  the later file removal remove nothing, so CVs and job specs stayed in storage forever (reproduced locally).
+- **Decision:** `deleteApplicant` and `deleteBoard` remove the files first and stop (keeping the row) when
+  removal fails, so a retry works. If the row delete then fails, the applicant's file link is cleared. The
+  purge function follows the same order.
+- **Consequences:** A failed removal blocks the delete with a plain error rather than leaving orphaned
+  personal data. Any new feature that stores a file for a row must remove the file before the row.

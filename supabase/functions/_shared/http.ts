@@ -22,6 +22,21 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value)
 }
 
+export const HOSTED_ORIGINS = ['https://michielhbrand.github.io']
+
+export const LOCAL_ORIGINS = [
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+]
+
+export function defaultOrigins(supabaseUrl: string | undefined): string[] {
+  const local = typeof supabaseUrl === 'string' && supabaseUrl.trim().startsWith('http://')
+
+  return local ? [...HOSTED_ORIGINS, ...LOCAL_ORIGINS] : [...HOSTED_ORIGINS]
+}
+
 export function parseAllowedOrigins(raw: string | undefined, fallback: string[]): Set<string> {
   const configured = (raw ?? '')
     .split(',')

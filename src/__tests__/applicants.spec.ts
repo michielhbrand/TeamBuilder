@@ -571,6 +571,64 @@ describe('applicants store', () => {
     expect(applicants.candidateById('c2')).toBeUndefined()
   })
 
+  describe('deleting an applicant who has a CV', () => {
+    async function withCv() {
+      const stores = await initializedStores()
+      const candidate = stores.applicants.candidateById('c1')!
+
+      candidate.cvPath = 'c1/cv.pdf'
+      candidate.cvName = 'cv.pdf'
+
+      return stores
+    }
+
+    it('removes the CV file BEFORE the applicant row, because storage cannot find the owner afterwards', async () => {
+      const { applicants } = await withCv()
+
+      const removed = await applicants.deleteApplicant('c1')
+
+      expect(removed).toBe(true)
+      expect(mocks.deleteApplicantCv).toHaveBeenCalledWith('c1/cv.pdf')
+      expect(mocks.deleteApplicantCv.mock.invocationCallOrder[0]!).toBeLessThan(
+        mocks.deleteApplicant.mock.invocationCallOrder[0]!,
+      )
+    })
+
+    it('keeps the applicant when the file cannot be removed, so nothing is orphaned and a retry works', async () => {
+      const { applicants } = await withCv()
+      mocks.deleteApplicantCv.mockRejectedValue(new Error('storage unavailable'))
+
+      const removed = await applicants.deleteApplicant('c1')
+
+      expect(removed).toBe(false)
+      expect(mocks.deleteApplicant).not.toHaveBeenCalled()
+      expect(applicants.candidateById('c1')).toBeDefined()
+      expect(applicants.error).toContain('storage unavailable')
+    })
+
+    it('clears the link to a file that is gone when the row delete then fails', async () => {
+      const { applicants } = await withCv()
+      mocks.deleteApplicant.mockRejectedValue(new Error('database unavailable'))
+
+      const removed = await applicants.deleteApplicant('c1')
+
+      expect(removed).toBe(false)
+      expect(applicants.candidateById('c1')?.cvPath).toBeNull()
+      expect(mocks.updateApplicant).toHaveBeenCalledWith('org-1', 'c1', {
+        cvPath: null,
+        cvName: null,
+      })
+    })
+
+    it('does not touch storage for an applicant without a CV', async () => {
+      const { applicants } = await initializedStores()
+
+      await applicants.deleteApplicant('c1')
+
+      expect(mocks.deleteApplicantCv).not.toHaveBeenCalled()
+    })
+  })
+
   it('creates applicants without writing events from the client', async () => {
     const { boards, applicants } = await initializedStores()
     const board = boards.boards[0]

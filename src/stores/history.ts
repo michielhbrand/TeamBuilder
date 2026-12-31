@@ -29,13 +29,21 @@ export const useHistoryStore = defineStore('history', () => {
         api.fetchHiringMonthly(organizationId),
         api.fetchHireHistory(organizationId),
       ])
-      months.value = nextMonths
-      hires.value = nextHires
-      initialized.value = true
+
+      // Drop an answer that arrives after the organization changed.
+      if (organizations.activeOrganizationId === organizationId) {
+        months.value = nextMonths
+        hires.value = nextHires
+        initialized.value = true
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      loading.value = false
+      if (organizations.activeOrganizationId === organizationId) {
+        loading.value = false
+      }
     }
   }
 
@@ -53,13 +61,20 @@ export const useHistoryStore = defineStore('history', () => {
         api.fetchHiringMonthly(organizationId),
         api.fetchHireHistory(organizationId),
       ])
-      months.value = nextMonths
-      hires.value = nextHires
-      error.value = null
+
+      if (organizations.activeOrganizationId === organizationId) {
+        months.value = nextMonths
+        hires.value = nextHires
+        error.value = null
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      refreshing.value = false
+      if (organizations.activeOrganizationId === organizationId) {
+        refreshing.value = false
+      }
     }
   }
 

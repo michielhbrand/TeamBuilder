@@ -86,11 +86,18 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
 
     try {
       const events = await api.fetchApplicantEvents(organizationId, candidate.boardId, candidateId)
-      applicantEvents.value = { ...applicantEvents.value, [candidateId]: events }
+
+      if (organizations.activeOrganizationId === organizationId) {
+        applicantEvents.value = { ...applicantEvents.value, [candidateId]: events }
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      setEventsLoading(candidateId, false)
+      if (organizations.activeOrganizationId === organizationId) {
+        setEventsLoading(candidateId, false)
+      }
     }
   }
 
@@ -106,11 +113,18 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
 
     try {
       const notes = await api.fetchApplicantNotes(organizationId, candidate.boardId, candidateId)
-      applicantNotes.value = { ...applicantNotes.value, [candidateId]: notes }
+
+      if (organizations.activeOrganizationId === organizationId) {
+        applicantNotes.value = { ...applicantNotes.value, [candidateId]: notes }
+      }
     } catch (caught) {
-      error.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        error.value = errorMessage(caught)
+      }
     } finally {
-      setNotesLoading(candidateId, false)
+      if (organizations.activeOrganizationId === organizationId) {
+        setNotesLoading(candidateId, false)
+      }
     }
   }
 
@@ -124,11 +138,17 @@ export const useApplicantActivityStore = defineStore('applicant-activity', () =>
     }
 
     try {
-      recent.value = await api.fetchRecentEvents(organizationId, limit)
-      recentError.value = null
-      recentLoaded.value = true
+      const events = await api.fetchRecentEvents(organizationId, limit)
+
+      if (organizations.activeOrganizationId === organizationId) {
+        recent.value = events
+        recentError.value = null
+        recentLoaded.value = true
+      }
     } catch (caught) {
-      recentError.value = errorMessage(caught)
+      if (organizations.activeOrganizationId === organizationId) {
+        recentError.value = errorMessage(caught)
+      }
     }
   }
 

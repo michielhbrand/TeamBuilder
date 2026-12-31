@@ -138,6 +138,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/). `feat:` makes 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): auth, data, and deployment
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): Orbital UI rules
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision records
+- [docs/MULTI_TENANCY_PLAN.md](docs/MULTI_TENANCY_PLAN.md): organizations, roles, and rollout plan
+- [docs/RUNBOOKS.md](docs/RUNBOOKS.md): operator steps, production rollout, and privacy notice items
+- [AGENT_SECURITY_REPORT.md](AGENT_SECURITY_REPORT.md): latest security review
 
 ## License
 

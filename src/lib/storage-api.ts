@@ -48,7 +48,14 @@ export async function deleteApplicantCv(path: string): Promise<void> {
   fail(error)
 }
 
-export async function createApplicantCvUrl(path: string, expiresIn = 3600): Promise<string> {
+// A signed URL is a bearer link: anyone who has it can read the file until it expires. They are created
+// when a document is opened, never stored, and live for two minutes (enough to load a viewer).
+export const SIGNED_URL_SECONDS = 120
+
+export async function createApplicantCvUrl(
+  path: string,
+  expiresIn = SIGNED_URL_SECONDS,
+): Promise<string> {
   const { data, error } = await supabase.storage.from(CV_BUCKET).createSignedUrl(path, expiresIn)
   fail(error)
 
@@ -92,14 +99,16 @@ export async function uploadBoardJobSpec(
 }
 
 export async function updateBoardJobSpec(
+  organizationId: string,
   id: string,
   path: string | null,
   name: string | null,
 ): Promise<void> {
-  assertCanWrite()
+  assertCanWrite(organizationId)
   const { error } = await supabase
     .from('boards')
     .update({ job_spec_path: path, job_spec_name: name })
+    .eq('organization_id', organizationId)
     .eq('id', id)
 
   fail(error)
@@ -111,7 +120,10 @@ export async function deleteBoardJobSpec(path: string): Promise<void> {
   fail(error)
 }
 
-export async function createBoardJobSpecUrl(path: string, expiresIn = 3600): Promise<string> {
+export async function createBoardJobSpecUrl(
+  path: string,
+  expiresIn = SIGNED_URL_SECONDS,
+): Promise<string> {
   const { data, error } = await supabase.storage
     .from(JOB_SPEC_BUCKET)
     .createSignedUrl(path, expiresIn)

@@ -784,6 +784,30 @@ call their actions; they do not call Supabase directly.
 - The 404 response status is intentional and harmless for this demo. Do not replace the
   fallback with hash routing unless pretty URLs are abandoned.
 
+## Browser hardening
+
+- **Content Security Policy.** `scripts/postbuild.mjs` builds the policy with `scripts/csp.mjs` from the built
+  page (the hash of the one inline boot script and `VITE_SUPABASE_URL`) and injects it as a `<meta>` tag
+  before copying `index.html` to `404.html`. `CSP_DISABLED=1` skips it for debugging. GitHub Pages cannot
+  send headers, so `frame-ancestors`, `report-uri`, and `sandbox` are ignored; the boot script breaks out of
+  a frame instead (best effort). `style-src` keeps `'unsafe-inline'` because Vuetify writes inline styles.
+  See ADR-031.
+- **Short-lived links.** Signed URLs for CVs and job specs last `SIGNED_URL_SECONDS` (120) and are created on
+  every open, never cached or stored.
+- **Files before rows.** Deleting an applicant or board removes the stored file first, because storage
+  policies find the owner through the row; a failed removal keeps the row. See ADR-032.
+- **Data at rest in the browser.** `clearOcrCache()` deletes the IndexedDB OCR cache from `resetDataStores()`,
+  so sign-out and an organization switch leave no CV text behind.
+- **Epoch guards.** Every store that loads organization data (`boards`, `history`, `applicant-activity`,
+  `fit`, `organization-admin`) compares `activeOrganizationId` after each await and drops a response, error,
+  or loading flag that belongs to a previous organization. A new store that fetches tenant data needs the
+  same guard and a delayed-response test (`org-switch-race.spec.ts`).
+- **Function origins.** Edge Functions allow only the Pages origin (plus `ALLOWED_ORIGINS`). Localhost origins
+  are added only when `SUPABASE_URL` is `http://`, that is, a local stack (`defaultOrigins` in `_shared/http.ts`).
+- **Supply chain.** CI runs `npm audit --omit=dev --audit-level=high` before linting; Dependabot opens weekly
+  npm and GitHub Actions updates; secret scanning and push protection are on.
+- The latest review is `AGENT_SECURITY_REPORT.md`; operator steps are in `docs/RUNBOOKS.md`.
+
 ## Build and deployment pipeline
 
 Both deploy workflows publish to the `gh-pages` branch using

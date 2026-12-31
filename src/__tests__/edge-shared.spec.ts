@@ -6,6 +6,7 @@ import {
   HttpError,
   bearerOnly,
   corsHeaders,
+  defaultOrigins,
   errorBody,
   isUuid,
   jsonResponse,
@@ -45,6 +46,17 @@ describe('http helpers', () => {
     ).toBeUndefined()
     expect(corsHeaders(null, allowed)['Access-Control-Allow-Origin']).toBeUndefined()
     expect(corsHeaders('https://evil.example', allowed).Vary).toBe('Origin')
+  })
+
+  it('trusts localhost origins only when the function runs against a local project', () => {
+    const hosted = defaultOrigins('https://abcdefgh.supabase.co')
+    const local = defaultOrigins('http://kong:8000')
+
+    expect(hosted).toEqual(['https://michielhbrand.github.io'])
+    expect(local).toContain('http://localhost:5173')
+    expect(local).toContain('https://michielhbrand.github.io')
+    expect(defaultOrigins(undefined)).toEqual(hosted)
+    expect(defaultOrigins('')).toEqual(hosted)
   })
 
   it('maps database errors without leaking internals', () => {
