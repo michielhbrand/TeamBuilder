@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { applicantsInStage, reorderIds } from '@/lib/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 import { useBoardsStore } from '@/stores/boards'
 import type { Board, PipelineStep } from '@/types/pipeline'
 
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useBoardsStore()
 const drafts = ref<Record<string, string>>({})
 const newColumn = ref('')
@@ -49,6 +51,10 @@ function syncDrafts(): void {
 }
 
 function setDraft(id: string, value: unknown): void {
+  if (!canWrite.value) {
+    return
+  }
+
   drafts.value[id] = String(value ?? '')
   const step = steps.value.find((item) => item.id === id)
 
@@ -95,6 +101,11 @@ watch(
 
 async function rename(step: PipelineStep): Promise<boolean> {
   clearRenameTimer(step.id)
+
+  if (!canWrite.value) {
+    return true
+  }
+
   const name = (drafts.value[step.id] ?? '').trim()
 
   if (!name) {
@@ -144,7 +155,7 @@ function countLabel(step: PipelineStep): string {
 }
 
 async function reorder(from: number, to: number): Promise<boolean> {
-  if (!props.board || movingId.value) {
+  if (!props.board || movingId.value || !canWrite.value) {
     return false
   }
 
@@ -233,6 +244,11 @@ function onHandleBlur(event: FocusEvent): void {
 }
 
 function onDragStart(event: DragEvent, step: PipelineStep): void {
+  if (!canWrite.value) {
+    event.preventDefault()
+    return
+  }
+
   dragId.value = step.id
 
   if (event.dataTransfer) {
@@ -265,7 +281,7 @@ async function onDrop(event: DragEvent, index: number): Promise<void> {
   const id = dragId.value
   onDragEnd()
 
-  if (!id || index < 1) {
+  if (!id || index < 1 || !canWrite.value) {
     return
   }
 
@@ -280,7 +296,7 @@ async function onDrop(event: DragEvent, index: number): Promise<void> {
 async function add(): Promise<void> {
   const name = newColumn.value.trim()
 
-  if (!name || !props.board || movingId.value) {
+  if (!name || !props.board || movingId.value || !canWrite.value) {
     return
   }
 
@@ -302,7 +318,7 @@ async function add(): Promise<void> {
 async function confirmRemove(): Promise<void> {
   const step = deleting.value
 
-  if (!step || !props.board) {
+  if (!step || !props.board || !canWrite.value) {
     return
   }
 
@@ -381,7 +397,8 @@ onBeforeUnmount(() => {
               :id="`stage-handle-${step.id}`"
               type="button"
               class="column-manage__grip"
-              draggable="true"
+              :draggable="canWrite"
+              :disabled="!canWrite"
               :aria-label="`Reorder ${step.name}, position ${index + 1} of ${steps.length}`"
               :aria-pressed="grabbedId === step.id"
               :aria-disabled="movingId !== null"
@@ -396,6 +413,7 @@ onBeforeUnmount(() => {
               class="orbital-field"
               :model-value="drafts[step.id] ?? step.name"
               :aria-label="`Stage ${index + 1} name`"
+              :readonly="!canWrite"
               variant="outlined"
               density="compact"
               hide-details
@@ -417,6 +435,7 @@ onBeforeUnmount(() => {
               variant="text"
               size="small"
               :aria-label="`Delete ${step.name}`"
+              :disabled="!canWrite"
               @click="deleting = step"
             />
           </div>
@@ -428,12 +447,20 @@ onBeforeUnmount(() => {
             class="orbital-field"
             placeholder="New stage name"
             aria-label="New stage name"
+            :readonly="!canWrite"
             variant="outlined"
             density="compact"
             hide-details
             @keyup.enter="add"
           />
-          <v-btn color="primary" variant="outlined" prepend-icon="mdi-plus" @click="add">
+          <v-btn
+            color="primary"
+            variant="outlined"
+            prepend-icon="mdi-plus"
+            :disabled="!canWrite"
+            :title="readOnlyReason"
+            @click="add"
+          >
             Add stage
           </v-btn>
         </div>

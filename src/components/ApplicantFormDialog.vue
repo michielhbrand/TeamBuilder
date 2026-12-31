@@ -11,6 +11,7 @@ import {
   type ApplicantDraftField,
   type ApplicantFormValues,
 } from '@/lib/resume-import'
+import { usePermissions } from '@/lib/use-permissions'
 import { isValidEmail, isValidPhone } from '@/lib/validation'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useStorageStore } from '@/stores/storage'
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   created: [candidate: Candidate]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useApplicantsStore()
 const storage = useStorageStore()
 const submitting = ref(false)
@@ -270,7 +272,7 @@ async function submit(): Promise<void> {
   localError.value = ''
   cancelImport()
 
-  if (!props.board) {
+  if (!props.board || !canWrite.value) {
     return
   }
 
@@ -534,7 +536,15 @@ onBeforeUnmount(() => resetImport(true))
 
         <div class="orbital-dialog__actions">
           <v-btn variant="text" @click="open = false">Cancel</v-btn>
-          <v-btn color="primary" type="submit" :loading="submitting">Add applicant</v-btn>
+          <v-btn
+            color="primary"
+            type="submit"
+            :disabled="!canWrite"
+            :title="readOnlyReason"
+            :loading="submitting"
+          >
+            Add applicant
+          </v-btn>
         </div>
       </form>
     </v-card>

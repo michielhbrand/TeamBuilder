@@ -63,17 +63,24 @@ files above. Change the tokens there first; do not copy one-off hex values into 
 Use one noun per concept in all user-facing copy, aria-labels, and docs. User-facing spelling is
 en-US.
 
-| Use                                 | Not                             |
-| ----------------------------------- | ------------------------------- |
-| Stage                               | step, column                    |
-| Applicant                           | candidate                       |
-| Role (prose), Boards (nav and page) | position, pipeline (as a title) |
-| CV fit                              | Analize, analysis tab           |
-| Not shown in CV (a requirement)     | None, Not met, Zero compliance  |
-| Activity                            | Events                          |
-| N days in stage                     | N days in step                  |
-| N days overdue, Due in N days       | other deadline phrasings        |
-| favorite, organization              | favourite, organisation         |
+| Use                                 | Not                                     |
+| ----------------------------------- | --------------------------------------- |
+| Stage                               | step, column                            |
+| Applicant                           | candidate                               |
+| Role (prose), Boards (nav and page) | position, pipeline (as a title)         |
+| CV fit                              | Analize, analysis tab                   |
+| Not shown in CV (a requirement)     | None, Not met, Zero compliance          |
+| Activity                            | Events                                  |
+| N days in stage                     | N days in step                          |
+| N days overdue, Due in N days       | other deadline phrasings                |
+| favorite, organization              | favourite, organisation                 |
+| Members, Invitations, Organization  | Team, Users, Workspace (as a nav label) |
+
+Role words are Owner, Admin, and Member. A member is read-only; say so in the words "Members have
+read-only access. Ask an admin to make this change." (`READ_ONLY_REASON`). Controls a member cannot
+use are **disabled, not hidden**, and carry that sentence as their `title` (or as a `.read-only-hint`
+line under a group of controls). Use `usePermissions()`; never compare role strings in a component.
+Save and submit handlers behind a disabled control also return early.
 
 Identifiers are not renamed: `PipelineStep`, `stepId`, `steps`, `candidates`, `summariseBoard`,
 and the `fit` and `events` tab values keep their names. `src/__tests__/copy-guard.spec.ts` fails

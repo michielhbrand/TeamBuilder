@@ -47,8 +47,22 @@ function friendlyErrorMessage(message: string): string {
     return 'Could not reach Supabase. Check your connection and environment values.'
   }
 
-  if (normalized.includes('password should be at least')) {
-    return 'Password must be at least 8 characters.'
+  const minimum = /password should be at least (\d+) characters/.exec(normalized)
+
+  if (minimum) {
+    return `Password must be at least ${minimum[1]} characters.`
+  }
+
+  if (
+    normalized.includes('weak_password') ||
+    normalized.includes('known to be weak') ||
+    normalized.includes('password should contain')
+  ) {
+    return 'That password is too easy to guess. Use upper and lower case letters, a number, and a symbol.'
+  }
+
+  if (normalized.includes('recently') && normalized.includes('reauthenticat')) {
+    return 'For your security, sign in again and then change your password.'
   }
 
   if (normalized.includes('should be different')) {

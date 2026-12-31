@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase'
 import { BOARD_SELECT, boardPatch, fail, mapBoard } from '@/lib/api-shared'
 import type { BoardRow } from '@/lib/api-shared'
 import type { Board, BoardInput } from '@/types/pipeline'
+import { assertCanWrite } from '@/lib/write-guard'
 
 export async function fetchBoards(organizationId: string): Promise<Board[]> {
   const { data, error } = await supabase
@@ -29,6 +30,7 @@ export async function fetchBoard(organizationId: string, id: string): Promise<Bo
 }
 
 export async function createBoard(organizationId: string, input: BoardInput): Promise<Board> {
+  assertCanWrite(organizationId)
   const { data, error } = await supabase.rpc('create_board', {
     p_organization_id: organizationId,
     p_name: input.name,
@@ -53,6 +55,7 @@ export async function updateBoard(
   id: string,
   input: Partial<BoardInput>,
 ): Promise<void> {
+  assertCanWrite(organizationId)
   const patch = boardPatch(input)
 
   if (!Object.keys(patch).length) {
@@ -68,6 +71,7 @@ export async function updateBoard(
 }
 
 export async function deleteBoard(organizationId: string, id: string): Promise<void> {
+  assertCanWrite(organizationId)
   const { error } = await supabase
     .from('boards')
     .delete()
@@ -81,6 +85,7 @@ export async function addBoardColumn(
   boardId: string,
   name: string,
 ): Promise<{ id: string; name: string }> {
+  assertCanWrite(organizationId)
   const { data: board, error: boardError } = await supabase
     .from('boards')
     .select('id')
@@ -109,6 +114,7 @@ export async function renameBoardColumn(
   id: string,
   name: string,
 ): Promise<void> {
+  assertCanWrite(organizationId)
   const { error } = await supabase
     .from('board_columns')
     .update({ name })
@@ -118,6 +124,7 @@ export async function renameBoardColumn(
 }
 
 export async function deleteBoardColumn(organizationId: string, id: string): Promise<void> {
+  assertCanWrite(organizationId)
   const { data: column, error: columnError } = await supabase
     .from('board_columns')
     .select('id')
@@ -140,6 +147,7 @@ export async function reorderBoardColumns(
   boardId: string,
   columnIds: string[],
 ): Promise<void> {
+  assertCanWrite(organizationId)
   const { data: board, error: boardError } = await supabase
     .from('boards')
     .select('id')

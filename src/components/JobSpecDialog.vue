@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { isPdfFile, printPdfBlob } from '@/lib/pdf'
+import { usePermissions } from '@/lib/use-permissions'
 import { useStorageStore } from '@/stores/storage'
 import { useFitStore } from '@/stores/fit'
 import type { Board } from '@/types/pipeline'
@@ -15,6 +16,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useStorageStore()
 const fit = useFitStore()
 const busy = ref(false)
@@ -66,6 +68,10 @@ async function loadPreview(path: string): Promise<void> {
 }
 
 function chooseFile(): void {
+  if (!canWrite.value) {
+    return
+  }
+
   error.value = ''
   fileInput.value?.click()
 }
@@ -76,7 +82,7 @@ async function onFileSelected(event: Event): Promise<void> {
   const board = props.board
   input.value = ''
 
-  if (!file || !board) {
+  if (!file || !board || !canWrite.value) {
     return
   }
 
@@ -98,13 +104,15 @@ async function onFileSelected(event: Event): Promise<void> {
 }
 
 function requestRemove(): void {
-  confirmRemoveOpen.value = true
+  if (canWrite.value) {
+    confirmRemoveOpen.value = true
+  }
 }
 
 async function removeSpec(): Promise<void> {
   const board = props.board
 
-  if (!board) {
+  if (!board || !canWrite.value) {
     return
   }
 
@@ -184,7 +192,8 @@ async function printSpec(): Promise<void> {
                 color="error"
                 variant="text"
                 prepend-icon="mdi-delete-outline"
-                :disabled="busy"
+                :disabled="busy || !canWrite"
+                :title="readOnlyReason"
                 :loading="busy"
                 @click="requestRemove"
               >
@@ -212,7 +221,8 @@ async function printSpec(): Promise<void> {
           <v-btn
             color="primary"
             prepend-icon="mdi-upload"
-            :disabled="busy"
+            :disabled="busy || !canWrite"
+            :title="readOnlyReason"
             :loading="busy"
             @click="chooseFile"
           >

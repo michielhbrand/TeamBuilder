@@ -15,6 +15,7 @@ import StageBars from '@/components/StageBars.vue'
 import { provideChartTooltip } from '@/lib/chart-tooltip'
 import { buildWorkbookModel, exportFileName } from '@/lib/export-sheets'
 import { exportWorkbook } from '@/lib/export-xlsx'
+import { recordExport } from '@/lib/organization-admin-api'
 import {
   attentionItems,
   finalStageCount,
@@ -29,10 +30,12 @@ import {
   stageStats,
 } from '@/lib/overview'
 import { summariseBoards } from '@/lib/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 import { departments as knownDepartments } from '@/types/pipeline'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useBoardsStore } from '@/stores/boards'
 import { useHistoryStore } from '@/stores/history'
+import { useOrganizationsStore } from '@/stores/organizations'
 
 type HireView = 'strip' | 'range' | 'curve' | 'trend'
 
@@ -58,6 +61,8 @@ provideChartTooltip()
 const store = useBoardsStore()
 const history = useHistoryStore()
 const activity = useApplicantActivityStore()
+const organizations = useOrganizationsStore()
+const { canWrite: canExport } = usePermissions()
 
 const now = new Date()
 const department = ref<string>('all')
@@ -172,7 +177,9 @@ function toggleDepartment(name: string): void {
 }
 
 async function exportToExcel(): Promise<void> {
-  if (exporting.value || historyNotReady.value) {
+  const organizationId = organizations.activeOrganizationId
+
+  if (exporting.value || historyNotReady.value || !canExport.value || !organizationId) {
     return
   }
 
@@ -186,6 +193,8 @@ async function exportToExcel(): Promise<void> {
       hires: history.hires,
       department: department.value,
     })
+    const rowCount = sheets.reduce((total, sheet) => total + sheet.rows.length, 0)
+    await recordExport(organizationId, rowCount)
     await exportWorkbook(sheets, exportFileName(department.value))
   } catch {
     exportError.value = true
@@ -234,7 +243,7 @@ onMounted(() => {
         </span>
       </template>
 
-      <template v-if="hasBoards || hasHistory" #actions>
+      <template v-if="(hasBoards || hasHistory) && canExport" #actions>
         <v-btn
           prepend-icon="mdi-microsoft-excel"
           variant="outlined"

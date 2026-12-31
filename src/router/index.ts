@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { decideRoute } from '@/lib/route-policy'
 import { useBoardsStore } from '@/stores/boards'
+import { useMfaStore } from '@/stores/mfa'
 import { useOrganizationsStore } from '@/stores/organizations'
 
 const routes: RouteRecordRaw[] = [
@@ -26,6 +28,18 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/SetPasswordView.vue'),
   },
   {
+    path: '/mfa-challenge',
+    name: 'mfa-challenge',
+    component: () => import('@/views/MfaChallengeView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/mfa-setup',
+    name: 'mfa-setup',
+    component: () => import('@/views/MfaSetupView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/overview',
     name: 'overview',
     component: () => import('@/views/OverviewView.vue'),
@@ -41,6 +55,30 @@ const routes: RouteRecordRaw[] = [
     path: '/boards/:boardId',
     name: 'board',
     component: () => import('@/views/BoardView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/members',
+    name: 'members',
+    component: () => import('@/views/MembersView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/organization',
+    name: 'organization',
+    component: () => import('@/views/OrganizationSettingsView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/invitations',
+    name: 'invitations',
+    component: () => import('@/views/InvitationsView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/create-organization',
+    name: 'create-organization',
+    component: () => import('@/views/CreateOrganizationView.vue'),
     meta: { requiresAuth: true },
   },
   {
@@ -64,47 +102,42 @@ const router = createRouter({
   routes,
 })
 
+const SECOND_FACTOR_ROUTES = new Set(['set-password', 'mfa-setup', 'mfa-challenge'])
+
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
-
-  if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath },
-    }
-  }
-
-  const isEntryRoute = to.name === 'login' || to.name === 'forgot-password'
-
-  if (isEntryRoute && auth.passwordSetupRequired) {
-    return { name: 'set-password' }
-  }
-
-  if (!auth.isAuthenticated || to.name === 'set-password') {
-    return true
-  }
-
+  const mfa = useMfaStore()
   const organizations = useOrganizationsStore()
-  await organizations.initialize()
-  const hasOrganization = Boolean(organizations.activeOrganizationId)
+  const routeName = typeof to.name === 'string' ? to.name : ''
 
-  if (isEntryRoute) {
-    return { name: hasOrganization ? 'overview' : 'no-organization' }
+  if (auth.isAuthenticated) {
+    await mfa.ensureLoaded()
   }
 
-  if (!hasOrganization) {
-    return to.name === 'no-organization' ? true : { name: 'no-organization' }
+  const mfaStep = auth.isAuthenticated ? mfa.step : null
+  let hasOrganization: boolean | null = null
+
+  if (auth.isAuthenticated && mfaStep === null && !SECOND_FACTOR_ROUTES.has(routeName)) {
+    await organizations.initialize()
+    hasOrganization = Boolean(organizations.activeOrganizationId)
   }
 
-  if (to.name === 'no-organization') {
-    return { name: 'overview' }
-  }
+  const decision = decideRoute({
+    routeName,
+    requiresAuth: Boolean(to.meta.requiresAuth),
+    fullPath: to.fullPath,
+    redirectParam: to.query.redirect,
+    isAuthenticated: auth.isAuthenticated,
+    passwordSetupRequired: auth.passwordSetupRequired,
+    mfaStep,
+    hasOrganization,
+  })
 
-  if (to.meta.requiresAuth) {
+  if (decision === true && to.meta.requiresAuth && hasOrganization) {
     await useBoardsStore().initialize()
   }
 
-  return true
+  return decision
 })
 
 export default router

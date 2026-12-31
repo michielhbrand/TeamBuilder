@@ -25,6 +25,7 @@ import {
   summariseBoard,
 } from '@/lib/pipeline'
 import { useMediaQuery } from '@/lib/use-media-query'
+import { usePermissions } from '@/lib/use-permissions'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
 import { useFitStore } from '@/stores/fit'
@@ -35,6 +36,7 @@ provideChartTooltip()
 const route = useRoute()
 const router = useRouter()
 const store = useBoardsStore()
+const { canWrite, readOnlyReason } = usePermissions()
 const applicants = useApplicantsStore()
 const fit = useFitStore()
 const switcher = ref<InstanceType<typeof BoardSwitcher> | null>(null)
@@ -174,7 +176,7 @@ function confirmFitRefresh(): void {
 
 function onCandidateDragStart(candidate: Candidate): void {
   settlingCandidateId.value = null
-  window.clearTimeout(settleTimer)
+  clearTimeout(settleTimer)
   dragged.value = { candidateId: candidate.id, stepId: candidate.stepId }
 }
 
@@ -185,15 +187,15 @@ function onCandidateDragEnd(): void {
 function onCandidateDrop(stepId: string): void {
   const current = dragged.value
 
-  if (!current || !dropStepIds.value.includes(stepId)) {
+  if (!canWrite.value || !current || !dropStepIds.value.includes(stepId)) {
     dragged.value = null
     return
   }
 
   void applicants.moveCandidate(current.candidateId, stepId)
   settlingCandidateId.value = current.candidateId
-  window.clearTimeout(settleTimer)
-  settleTimer = window.setTimeout(() => {
+  clearTimeout(settleTimer)
+  settleTimer = setTimeout(() => {
     settlingCandidateId.value = null
   }, 220)
   dragged.value = null
@@ -277,7 +279,7 @@ watch(profileOpen, (open) => {
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  window.clearTimeout(settleTimer)
+  clearTimeout(settleTimer)
 })
 </script>
 
@@ -341,6 +343,8 @@ onBeforeUnmount(() => {
         <template #actions>
           <v-btn
             color="primary"
+            :disabled="!canWrite"
+            :title="readOnlyReason"
             prepend-icon="mdi-account-plus-outline"
             @click="applicantOpen = true"
           >
@@ -354,11 +358,13 @@ onBeforeUnmount(() => {
             </template>
             <v-list class="app-menu board-menu" density="compact">
               <v-list-item
+                :disabled="!canWrite"
                 prepend-icon="mdi-pencil-outline"
                 title="Edit board"
                 @click="editOpen = true"
               />
               <v-list-item
+                :disabled="!canWrite"
                 prepend-icon="mdi-view-column-outline"
                 title="Manage stages"
                 @click="columnsOpen = true"
@@ -472,6 +478,8 @@ onBeforeUnmount(() => {
                 </span>
               </button>
               <v-btn
+                :disabled="!canWrite"
+                :title="readOnlyReason"
                 variant="outlined"
                 :height="secondaryHeight"
                 @click="applicants.reopenCandidate(candidate.id)"
@@ -502,6 +510,8 @@ onBeforeUnmount(() => {
                 </span>
               </button>
               <v-btn
+                :disabled="!canWrite"
+                :title="readOnlyReason"
                 variant="outlined"
                 :height="secondaryHeight"
                 @click="applicants.reopenCandidate(candidate.id)"

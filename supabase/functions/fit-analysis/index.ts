@@ -223,6 +223,43 @@ Deno.serve(async (request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
+    const { data: membership, error: membershipError } = await admin
+      .from('organization_members')
+      .select('role, organizations!inner ( deleted_at )')
+      .eq('organization_id', applicant.organization_id)
+      .eq('user_id', user.id)
+      .maybeSingle<{
+        role: string
+        organizations: { deleted_at: string | null } | { deleted_at: string | null }[]
+      }>()
+
+    if (membershipError) {
+      throw new HttpError(500, 'The applicant could not be loaded.')
+    }
+
+    const memberOrganization = Array.isArray(membership?.organizations)
+      ? membership?.organizations[0]
+      : membership?.organizations
+
+    if (!membership || !memberOrganization || memberOrganization.deleted_at) {
+      throw new HttpError(404, 'The applicant could not be found.')
+    }
+
+    if (membership.role !== 'owner' && membership.role !== 'admin') {
+      throw new HttpError(403, 'You have read-only access to this organization.')
+    }
+
+    const { error: quotaError } = await admin.rpc('consume_fit_quota', {
+      p_organization_id: applicant.organization_id,
+      p_user_id: user.id,
+    })
+
+    if (quotaError) {
+      throw quotaError.code === 'PT429'
+        ? new HttpError(429, 'Too many analyses right now. Try again later.')
+        : new HttpError(500, 'The fit analysis could not be completed.')
+    }
+
     const educationText = formatCareerEntries(applicant.education)
     const experienceText = formatCareerEntries(applicant.experience)
     const skills = candidateSkills(applicant.skills)

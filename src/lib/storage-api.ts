@@ -1,6 +1,7 @@
 import { compressPdfForUpload, isPdfFile, PDF_MAX_BYTES } from '@/lib/pdf'
 import { supabase } from '@/lib/supabase'
 import { CV_BUCKET, JOB_SPEC_BUCKET, fail } from '@/lib/api-shared'
+import { assertCanWrite } from '@/lib/write-guard'
 
 async function preparePdf(file: File, label: string): Promise<File> {
   if (!isPdfFile(file)) {
@@ -28,6 +29,7 @@ export async function uploadApplicantCv(
   id: string,
   file: File,
 ): Promise<{ path: string; name: string }> {
+  assertCanWrite()
   const prepared = await preparePdf(file, 'The CV')
   const path = applicantCvPath(id)
   const { error } = await supabase.storage.from(CV_BUCKET).upload(path, prepared, {
@@ -41,6 +43,7 @@ export async function uploadApplicantCv(
 }
 
 export async function deleteApplicantCv(path: string): Promise<void> {
+  assertCanWrite()
   const { error } = await supabase.storage.from(CV_BUCKET).remove([path])
   fail(error)
 }
@@ -75,6 +78,7 @@ export async function uploadBoardJobSpec(
   boardId: string,
   file: File,
 ): Promise<{ path: string; name: string }> {
+  assertCanWrite()
   const prepared = await preparePdf(file, 'The job spec')
   const path = boardJobSpecPath(boardId)
   const { error } = await supabase.storage.from(JOB_SPEC_BUCKET).upload(path, prepared, {
@@ -92,6 +96,7 @@ export async function updateBoardJobSpec(
   path: string | null,
   name: string | null,
 ): Promise<void> {
+  assertCanWrite()
   const { error } = await supabase
     .from('boards')
     .update({ job_spec_path: path, job_spec_name: name })
@@ -101,6 +106,7 @@ export async function updateBoardJobSpec(
 }
 
 export async function deleteBoardJobSpec(path: string): Promise<void> {
+  assertCanWrite()
   const { error } = await supabase.storage.from(JOB_SPEC_BUCKET).remove([path])
   fail(error)
 }

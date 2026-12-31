@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useTheme } from 'vuetify'
 import AppShell from '@/components/AppShell.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { checkBreached } from '@/lib/password-breach'
+import { passwordProblems, passwordRule } from '@/lib/password-policy'
 import { darkThemeName, lightThemeName, persistTheme } from '@/lib/theme'
 import { initials } from '@/lib/pipeline'
 import { useAuthStore } from '@/stores/auth'
+import { useMfaStore } from '@/stores/mfa'
 import { useOrganizationsStore } from '@/stores/organizations'
 import type { OrganizationRole } from '@/types/organization'
 
 const auth = useAuthStore()
+const mfa = useMfaStore()
 const organizations = useOrganizationsStore()
 const router = useRouter()
 
@@ -28,15 +33,22 @@ const passwordSaving = ref(false)
 const passwordSaved = ref(false)
 const passwordError = ref('')
 
-const passwordRules = [
-  (value: string) => Boolean(value) || 'Password is required',
-  (value: string) => value.length >= 8 || 'Use at least 8 characters',
-]
+const passwordRules = [passwordRule(() => auth.user?.email ?? '')]
+const breachWarning = ref(false)
+const factorToRemove = ref<string | null>(null)
 
 const confirmationRules = [
   (value: string) => Boolean(value) || 'Confirm your password',
   (value: string) => value === password.value || 'Passwords do not match',
 ]
+
+watch(password, () => {
+  breachWarning.value = false
+})
+
+onMounted(() => {
+  void mfa.ensureLoaded()
+})
 
 watch(
   () => auth.fullName,
@@ -62,7 +74,9 @@ const nameDirty = computed(() => {
 })
 
 const passwordValid = computed(
-  () => password.value.length >= 8 && confirmation.value === password.value,
+  () =>
+    passwordProblems(password.value, auth.user?.email ?? '').length === 0 &&
+    confirmation.value === password.value,
 )
 
 const displayName = computed(() => auth.fullName || auth.user?.email || 'Signed in')
@@ -109,6 +123,16 @@ async function savePassword(): Promise<void> {
 
   passwordError.value = ''
   passwordSaved.value = false
+
+  if (!breachWarning.value && (await checkBreached(password.value)) === 'breached') {
+    breachWarning.value = true
+    return
+  }
+
+  if (!(await mfa.ensureFreshConfirmation())) {
+    return
+  }
+
   passwordSaving.value = true
   const updated = await auth.setPassword(password.value)
   passwordSaving.value = false
@@ -119,8 +143,19 @@ async function savePassword(): Promise<void> {
   }
 
   passwordSaved.value = true
+  breachWarning.value = false
   password.value = ''
   confirmation.value = ''
+}
+
+async function confirmRemoveFactor(): Promise<void> {
+  const id = factorToRemove.value
+
+  factorToRemove.value = null
+
+  if (id) {
+    await mfa.removeAuthenticator(id)
+  }
 }
 </script>
 
@@ -230,7 +265,9 @@ async function savePassword(): Promise<void> {
         <div class="data-panel-head account-panel-head">
           <div>
             <h2 id="password-title" class="panel-title">Password</h2>
-            <p class="account-panel-hint">At least 8 characters.</p>
+            <p class="account-panel-hint">
+              At least 12 characters, with upper and lower case letters, a number, and a symbol.
+            </p>
           </div>
         </div>
 
@@ -247,7 +284,7 @@ async function savePassword(): Promise<void> {
               v-model="password"
               autocomplete="new-password"
               label="New password"
-              placeholder="At least 8 characters"
+              placeholder="At least 12 characters"
               :rules="passwordRules"
               :type="showPassword ? 'text' : 'password'"
               :append-inner-icon="showPassword ? 'mdi-eye-off' : 'mdi-eye'"
@@ -264,6 +301,11 @@ async function savePassword(): Promise<void> {
             />
           </div>
 
+          <v-alert v-if="breachWarning" density="compact" type="warning">
+            This password appears in a public list of leaked passwords. Choose a different one, or
+            press Update password again to use it anyway.
+          </v-alert>
+
           <div class="account-actions">
             <v-btn
               color="primary"
@@ -276,6 +318,50 @@ async function savePassword(): Promise<void> {
             </v-btn>
           </div>
         </form>
+      </section>
+
+      <section class="data-panel" aria-labelledby="authenticator-title">
+        <div class="data-panel-head account-panel-head">
+          <div>
+            <h2 id="authenticator-title" class="panel-title">Authenticator</h2>
+            <p class="account-panel-hint">
+              A code from your authenticator app protects your account if your password leaks. Keep
+              two authenticators on different devices.
+            </p>
+          </div>
+        </div>
+
+        <div class="data-panel-body account-form">
+          <v-alert v-if="mfa.error" density="compact" type="error">{{ mfa.error }}</v-alert>
+
+          <ul class="account-organization-list">
+            <li
+              v-for="factor in mfa.verifiedFactors"
+              :key="factor.id"
+              class="account-organization-row"
+            >
+              <span>
+                <strong>{{ factor.name }}</strong>
+                <span class="meta">Added {{ factor.createdAt.slice(0, 10) }}</span>
+              </span>
+              <v-btn
+                size="small"
+                variant="text"
+                :aria-label="`Remove ${factor.name}`"
+                @click="factorToRemove = factor.id"
+              >
+                Remove
+              </v-btn>
+            </li>
+            <li v-if="mfa.loaded && !mfa.verifiedFactors.length" class="account-organization-row">
+              <span>No authenticator yet.</span>
+            </li>
+          </ul>
+
+          <div class="account-actions">
+            <v-btn color="primary" to="/mfa-setup" variant="flat">Add an authenticator</v-btn>
+          </div>
+        </div>
       </section>
 
       <section class="data-panel" aria-labelledby="appearance-title">
@@ -317,5 +403,14 @@ async function savePassword(): Promise<void> {
         </div>
       </section>
     </div>
+    <ConfirmDialog
+      :model-value="factorToRemove !== null"
+      confirm-label="Remove"
+      eyebrow="Authenticator"
+      message="This device will no longer be able to confirm your sign-in. You will be asked for a fresh code first."
+      title="Remove this authenticator?"
+      @confirm="confirmRemoveFactor"
+      @update:model-value="factorToRemove = null"
+    />
   </AppShell>
 </template>

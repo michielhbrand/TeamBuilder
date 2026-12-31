@@ -11,7 +11,9 @@ import {
   summariseBoard,
 } from '@/lib/pipeline'
 import type { Board, BoardGroup } from '@/types/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 
+const { canWrite, readOnlyReason } = usePermissions()
 const props = defineProps<{
   groups: BoardGroup[]
   activeBoardId?: string
@@ -130,6 +132,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
       <v-btn
         class="board-toolbar__create"
         color="primary"
+        :disabled="!canWrite"
+        :title="readOnlyReason"
         prepend-icon="mdi-plus"
         @click="emit('create')"
       >
@@ -140,9 +144,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
     <div v-if="!hasBoards" class="board-empty">
       <h2>No boards yet.</h2>
       <p>Create your first role board to start tracking applicants.</p>
-      <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="emit('create')">
+      <v-btn
+        color="primary"
+        :disabled="!canWrite"
+        variant="flat"
+        prepend-icon="mdi-plus"
+        @click="emit('create')"
+      >
         Create board
       </v-btn>
+      <p v-if="!canWrite" class="read-only-hint">{{ readOnlyReason }}</p>
     </div>
 
     <div v-else-if="!filteredGroups.length" class="board-empty">

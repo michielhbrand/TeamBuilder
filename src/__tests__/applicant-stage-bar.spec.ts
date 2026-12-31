@@ -5,6 +5,8 @@ import { createVuetify } from 'vuetify'
 import ApplicantStageBar from '@/components/ApplicantStageBar.vue'
 import { useApplicantsStore, type SaveStatus } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
+import type { OrganizationRole } from '@/types/organization'
 import type { Candidate } from '@/types/pipeline'
 
 const steps = [
@@ -50,6 +52,12 @@ function seed(overrides: Partial<Candidate> = {}): void {
   ]
 }
 
+function setRole(role: OrganizationRole): void {
+  const organizations = useOrganizationsStore()
+  organizations.memberships = [{ id: 'org-1', name: 'Test Org', role }]
+  organizations.activeOrganizationId = 'org-1'
+}
+
 function mountBar(onRetry?: () => void) {
   return mount(ApplicantStageBar, {
     props: { candidateId: 'c1', onRetry },
@@ -65,6 +73,7 @@ function buttonByText(wrapper: ReturnType<typeof mountBar>, text: string) {
 describe('ApplicantStageBar', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    setRole('owner')
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -79,6 +88,41 @@ describe('ApplicantStageBar', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     document.body.innerHTML = ''
+  })
+
+  it.each(['Move to Offer', 'Hire', 'Reject'])('disables %s for members', (label) => {
+    setRole('member')
+    seed()
+    const wrapper = mountBar()
+
+    expect(buttonByText(wrapper, label)!.attributes('disabled')).toBeDefined()
+    expect(
+      wrapper
+        .findAll('.applicant-stage-bar__stage')
+        .every((stage) => stage.attributes('disabled') !== undefined),
+    ).toBe(true)
+  })
+
+  it('disables Reopen for members and never reopens', async () => {
+    setRole('member')
+    seed({ status: 'hired' })
+    const store = useApplicantsStore()
+    const reopen = vi.spyOn(store, 'reopenCandidate').mockResolvedValue(true)
+    const wrapper = mountBar()
+
+    expect(buttonByText(wrapper, 'Reopen')!.attributes('disabled')).toBeDefined()
+    await buttonByText(wrapper, 'Reopen')!.trigger('click')
+    expect(reopen).not.toHaveBeenCalled()
+  })
+
+  it.each(['admin', 'owner'] as const)('leaves the actions enabled for the %s role', (role) => {
+    setRole(role)
+    seed()
+    const wrapper = mountBar()
+
+    for (const label of ['Move to Offer', 'Hire', 'Reject']) {
+      expect(buttonByText(wrapper, label)!.attributes('disabled')).toBeUndefined()
+    }
   })
 
   it('active applicant shows the stepper, Move to next, Hire and Reject', () => {

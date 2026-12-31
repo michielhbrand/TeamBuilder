@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import ColumnDialog from '@/components/ColumnDialog.vue'
 import { useBoardsStore } from '@/stores/boards'
+import { useOrganizationsStore } from '@/stores/organizations'
+import type { OrganizationRole } from '@/types/organization'
 import type { Board } from '@/types/pipeline'
 
 function makeBoard(): Board {
@@ -57,6 +59,12 @@ function mountDialog(board: Board = makeBoard()) {
   })
 }
 
+function setRole(role: OrganizationRole): void {
+  const organizations = useOrganizationsStore()
+  organizations.memberships = [{ id: 'org-1', name: 'Test Org', role }]
+  organizations.activeOrganizationId = 'org-1'
+}
+
 function handle(id: string): HTMLElement {
   return document.getElementById(`stage-handle-${id}`) as HTMLElement
 }
@@ -68,6 +76,7 @@ function press(el: HTMLElement, key: string): void {
 describe('ColumnDialog keyboard reorder', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    setRole('owner')
     vi.stubGlobal('visualViewport', {
       width: 1024,
       height: 768,
@@ -87,6 +96,65 @@ describe('ColumnDialog keyboard reorder', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
+  })
+
+  it('is read-only for members: no add, delete, rename or drag', async () => {
+    setRole('member')
+    const store = useBoardsStore()
+    const add = vi.spyOn(store, 'addColumn').mockResolvedValue(true)
+    mountDialog()
+    await flushPromises()
+
+    const text = document.body.textContent ?? ''
+    const addButton = Array.from(document.body.querySelectorAll('button')).find((button) =>
+      (button.textContent ?? '').includes('Add stage'),
+    )!
+
+    expect(text).toContain('Manage stages')
+    expect(addButton.disabled).toBe(true)
+    addButton.click()
+    expect(add).not.toHaveBeenCalled()
+    expect(handle('interview').getAttribute('draggable')).toBe('false')
+    expect((handle('interview') as HTMLButtonElement).disabled).toBe(true)
+    expect(
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('.column-manage__delete')).every(
+        (button) => button.disabled,
+      ),
+    ).toBe(true)
+  })
+
+  it('adds nothing when a member presses Enter in the new stage field', async () => {
+    setRole('member')
+    const add = vi.spyOn(useBoardsStore(), 'addColumn').mockResolvedValue(true)
+    mountDialog()
+    await flushPromises()
+    const field = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="New stage name"]',
+    )!
+
+    field.value = 'Final interview'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('adds the stage when an admin presses Enter in the new stage field', async () => {
+    setRole('admin')
+    const add = vi.spyOn(useBoardsStore(), 'addColumn').mockResolvedValue(true)
+    mountDialog()
+    await flushPromises()
+    const field = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="New stage name"]',
+    )!
+
+    field.value = 'Final interview'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+
+    expect(add).toHaveBeenCalledWith('b1', 'Final interview')
   })
 
   it('moves a picked-up stage with the arrow keys and announces it', async () => {

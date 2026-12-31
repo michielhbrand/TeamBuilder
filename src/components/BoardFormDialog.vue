@@ -7,6 +7,7 @@ import {
   parseDeadlineInput,
   workDaysUntilDeadline,
 } from '@/lib/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 import { useBoardsStore } from '@/stores/boards'
 import type { Board, Department } from '@/types/pipeline'
 
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   deleted: [boardId: string]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useBoardsStore()
 const submitting = ref(false)
 const deleting = ref(false)
@@ -125,6 +127,10 @@ async function deleteBoard(): Promise<void> {
 
 async function submit(): Promise<void> {
   localError.value = ''
+
+  if (!canWrite.value) {
+    return
+  }
 
   if (!name.value.trim()) {
     localError.value = 'Enter a board name.'
@@ -268,13 +274,19 @@ async function submit(): Promise<void> {
             variant="text"
             color="error"
             prepend-icon="mdi-delete-outline"
-            :disabled="submitting || deleting"
+            :disabled="!canWrite || submitting || deleting"
             @click="requestDelete"
           >
             Delete board
           </v-btn>
           <v-btn variant="text" @click="open = false">Cancel</v-btn>
-          <v-btn color="primary" type="submit" :loading="submitting">
+          <v-btn
+            color="primary"
+            type="submit"
+            :disabled="!canWrite"
+            :title="readOnlyReason"
+            :loading="submitting"
+          >
             {{ board ? 'Save changes' : 'Create board' }}
           </v-btn>
         </div>

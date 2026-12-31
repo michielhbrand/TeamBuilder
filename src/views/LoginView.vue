@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from '@/components/AuthShell.vue'
+import { safeRedirect } from '@/lib/route-policy'
 import { isValidEmail } from '@/lib/validation'
 import { useAuthStore } from '@/stores/auth'
 
@@ -34,8 +35,7 @@ async function submit(): Promise<void> {
     return
   }
 
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/overview'
-  await router.replace(redirect)
+  await router.replace(safeRedirect(route.query.redirect))
 }
 </script>
 

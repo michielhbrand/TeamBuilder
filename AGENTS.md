@@ -35,7 +35,12 @@ npm run supabase:seed:user
 npm run supabase:push
 npm run supabase:functions
 npm run seed:staging
+npm run test:db
 ```
+
+`npm run test:db` runs the pgTAP suites in `supabase/tests/database/` against local Supabase
+(Docker, then `npx supabase start`). Run it whenever you touch a migration, policy, grant, RPC, or
+storage policy. See `docs/MULTI_TENANCY_PLAN.md` for the multi-tenancy and roles roadmap.
 
 `npm run build` runs typechecking, the Vite build, and the `postbuild` script. A local
 production build needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in
@@ -77,6 +82,14 @@ npm run build
   `STAGING_SUPABASE_PROJECT_ID`, `STAGING_SUPABASE_DB_URL`, and
   `STAGING_SUPABASE_ACCESS_TOKEN`. `KILO_API_KEY` and `KILO_MODEL` are shared between
   production and staging.
+- Mail and maintenance secrets for the organization functions (`invite-member`,
+  `organization-maintenance`) are GitHub Actions secrets set on the function by the deploy
+  workflows: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (shared), and
+  `MAINTENANCE_SECRET` (production) or `STAGING_MAINTENANCE_SECRET` (staging), at least 32
+  characters. The SMTP account is the dedicated `app.teambuilder@gmail.com` with an app password;
+  never use a personal mailbox. The maintenance secret also lives in each project's Supabase Vault
+  as `maintenance_secret`, where the scheduled job reads it (`npm run ops:schedule-jobs`).
+  Never name any of these `VITE_*`.
 - Use `npm run validate:env` before a deploy build. It rejects missing values and secret
   keys.
 
@@ -191,9 +204,20 @@ npm run build
   in `AppShell.vue`.
 - `supabase/migrations/` — Postgres tables, RLS policies, indexes, and board RPC functions.
 - `supabase/migrations/20261203000000_organizations.sql` — organizations and memberships,
-  the `is_org_member` / `is_org_admin` helpers, `organization_id` backfill and composite
-  foreign keys, organization-scoped RLS and storage policies, immutable organization ids, and
-  organization-aware `create_board` / `bump_hiring_month` / history functions.
+  `organization_id` backfill and composite foreign keys, organization-scoped RLS and storage
+  policies, immutable organization ids, and organization-aware `create_board` /
+  `bump_hiring_month` / history functions. Its `public.is_org_member` / `is_org_admin` and
+  `can_access_*` helpers are replaced by the `private` ones below.
+- `supabase/migrations/20261204000000_least_privilege_grants.sql` — removes TRUNCATE, TRIGGER,
+  REFERENCES, and MAINTAIN from `authenticated`, and removes default grants for new objects in
+  `public`.
+- `supabase/migrations/20261205000000_roles.sql` — role enforcement. Stops (rolls back) unless
+  every organization has exactly one owner. Adds the `private` schema (not exposed through the
+  Data API) with `org_role`, `is_org_reader`, `is_org_writer`, `is_org_admin`,
+  `can_use_storage_object`, and `mfa_ok` (a stub until Phase 4); a unique index allowing one
+  owner per organization; `deleted_at` / `purge_after` columns; guard and audit triggers on
+  `organization_members`; the append-only `public.organization_audit_log`; reader/writer RLS
+  policies; strict storage object names; and permission-checked board RPCs.
 - `supabase/migrations/20261115000000_hiring_history.sql` — `public.hiring_monthly`,
   `public.hire_history`, the `applicants_record_history` trigger and its security-definer
   functions, and the backfill from live data.
@@ -209,6 +233,16 @@ npm run build
   tokens, no fallback model, no text-based filtering of the answer, reasoning tolerated). An empty extraction is never
   cached, and the server reads up to 20,000 characters of job spec and 6,000 of CV text, matching
   what the browser extracts.
+- `supabase/functions/_shared/` — code shared by the organization functions: `http.ts` (CORS
+  allowlist, body limit, error mapping, constant-time compare), `mail.ts` (escaping templates),
+  `svg.ts` (logo sanitizer that rebuilds the file from an allowlist), `flows.ts` (invite, logo, and
+  maintenance logic with injected dependencies), and `runtime.ts` (the only place that creates
+  Supabase clients or SMTP connections). Keep new logic in `flows.ts` so it can be unit tested.
+- `supabase/functions/invite-member/`, `organization-logo/`, `organization-maintenance/` — thin
+  entry points. The first two run with the caller's JWT and let the database authorize before
+  anything is sent or stored; the third is called by pg_cron with a shared secret and has
+  `verify_jwt = false`. Never let a function use the service role before a user-context RPC has
+  authorized the request.
 - `supabase/functions/.env.example` — placeholders for server-side function secrets.
 - `src/router/index.ts` — routes and the auth guard.
 - `src/components/AppShell.vue` — top-bar navigation, organization switcher, and shared layout
@@ -295,7 +329,18 @@ npm run build
   same confirmation whether or not the account exists and throttles resend for 30 seconds.
 - `src/views/SetPasswordView.vue` — invite and password update form.
 - `src/views/NoOrganizationView.vue` — signed-in users with no membership: explains the state,
-  can check again, and can sign out.
+  links to invitations and (when allowed) organization creation, can check again, and can sign out.
+- `src/views/MembersView.vue`, `OrganizationSettingsView.vue`, `InvitationsView.vue`,
+  `CreateOrganizationView.vue` — member list and invitations (admin and owner), organization name,
+  logo, ownership transfer, delete and audit list (owner), the caller's pending invitations and
+  ownership requests, and organization creation (operator grant required).
+- `src/stores/organization-admin.ts`, `src/lib/organization-admin-api.ts`, `src/lib/org-errors.ts`,
+  `src/lib/organization-labels.ts` — state and calls for the screens above: epoch guard against stale
+  responses, step-up before sensitive actions, plain error messages only, and labels that tell
+  same-named organizations apart.
+- `src/lib/use-permissions.ts`, `src/lib/write-guard.ts` — `usePermissions()` (`role`, `canWrite`,
+  `isOwner`, `readOnlyReason`) for disabling controls, and `assertCanWrite()`, the first line of every
+  write function in the API modules.
 - `src/views/OverviewView.vue` — post-login hiring dashboard: department chips (filter every
   widget), six KPIs, needs attention and latest activity, roles by deadline, "Hiring over time"
   and "How long hires take" (history, with a last-4-quarters / all-on-record range), and a "One
@@ -321,7 +366,36 @@ npm run build
   and job spec PDFs with `pdf-lib`, `sql.mjs` emits one transaction. It uploads PDFs as a staging
   user and writes rows over `psql`, with the two applicant triggers disabled inside the
   transaction so timestamps and history stay backdated.
-- `.github/workflows/ci.yml` — checks on pull requests and pushes to `main` (not `staging`; see
+- `supabase/migrations/20261206000000_organization_lifecycle.sql` — organization lifecycle: the
+  `private.creation_grants`, `invitations`, `ownership_transfers`, `rate_limits`, `reserved_names`,
+  and `notifications` tables (no client grants) and the public RPCs for creating, inviting,
+  accepting, changing roles, removing, leaving, renaming, transferring, deleting, restoring, and
+  purging organizations, plus `record_export` and `list_audit_log`. `private.mfa_enforced()` is
+  the one switch Phase 4 flips.
+- `supabase/migrations/20261207000000_notifications_logos_quotas.sql` — the e-mail outbox helpers
+  (`claim_notifications`, `complete_notification`, `queue_deletion_reminders`), the admin-grant
+  trigger, `account_state`, `consume_fit_quota`, the private `org-logos` bucket (readable by
+  members, writable by nobody but the service role), and the logo functions.
+- `supabase/migrations/20261208000000_mfa_switch.sql` — `private.security_settings` and the operator
+  functions `enable_mfa_enforcement` / `disable_mfa_enforcement`; `private.mfa_enforced()` reads the
+  setting (off when shipped, on when the row is missing) and `public.mfa_required()` tells the app.
+- `src/stores/mfa.ts`, `src/lib/mfa.ts`, `src/lib/mfa-api.ts` — authenticator state, enrolment,
+  challenge, the five-minute step-up (`ensureFreshConfirmation`), and the pure helpers (JWT reading,
+  code parsing, `qrImageSource`). The store never imports the auth store.
+- `src/lib/route-policy.ts` — `decideRoute` (the whole router guard as a pure table: sign in, second
+  factor, organization) and `safeRedirect` (the only way a redirect target is accepted).
+- `src/lib/password-policy.ts`, `src/lib/password-breach.ts` — password rules (12 characters, four
+  classes) and the k-anonymity leaked-password check (advisory, never blocks).
+- `src/views/MfaSetupView.vue`, `MfaChallengeView.vue`, `src/components/StepUpDialog.vue` — the screens.
+- `scripts/ops-grant-org.mjs` — prints SQL that sets who may create organizations; nothing is sent
+  anywhere and it needs no credentials.
+- `scripts/ops-schedule-jobs.mjs` — prints the pg_cron SQL that calls `organization-maintenance`;
+  the secret is read from the Vault by the SQL, never written into it.
+- `supabase/tests/database/` — pgTAP suites: `00_security_baseline` (RLS, exact grant matrix,
+  function allowlists, pinned `search_path`), `01_cross_tenant_isolation`, `02_role_matrix`, and
+  `03` to `07` for the lifecycle. A new table, grant, or callable function must update them in the
+  same change.
+- `.github/workflows/ci.yml` — checks (`Lint, typecheck, test, build` and `Database tests`) on pull requests and pushes to `main` (not `staging`; see
   `docs/ARCHITECTURE.md`). The `Protect main` ruleset requires its job
   `Lint, typecheck, test, build` plus the four `Staging: ...` jobs of `deploy-staging.yml`. Rename
   none of those jobs without updating the ruleset.
@@ -365,18 +439,43 @@ See `docs/ARCHITECTURE.md` for the auth lifecycle and deployment pipeline.
   `useOrganizationsStore().activeOrganizationId` and must pass it to their API queries.
   Switching organizations resets dependent stores and reloads the workspace. Users with no
   membership are routed to `/no-organization`. RLS policies allow the `authenticated` role
-  and check `public.is_org_member(organization_id)`; do not grant board access to `anon`.
-- Organizations and memberships are administered in Supabase (dashboard or service role).
-  There is no in-app member management. Only the service role may write
-  `public.organizations` or `public.organization_members`; signed-in users can read their own
-  memberships and organizations. Roles are `owner`, `admin`, and `member`; all members may
-  read and write the organization's hiring data.
+  and check `private.is_org_reader(organization_id)` for reads and
+  `private.is_org_writer(organization_id)` for writes; do not grant board access to `anon`.
+- Roles are enforced by the database, never by the UI alone. `member` is read-only; `admin` and
+  `owner` read and write the organization's hiring data. Roles are read live from
+  `public.organization_members` inside the `private` helpers; never take a role from a JWT
+  claim, `user_metadata`, or the client. A soft-deleted organization (`deleted_at` set) has no
+  role for anyone. Every write policy and RPC must use `is_org_writer`, and RPCs raise an
+  explicit `42501` for readers who lack permission because RLS would otherwise silently affect
+  zero rows. New helper functions go in the `private` schema, with `set search_path = ''`, and
+  need an entry in the `00_security_baseline` allowlist.
+- The UI follows the database, never leads it. Use `usePermissions()` to disable write controls for
+  members (disabled, not hidden, with `READ_ONLY_REASON` as the title), make the handlers behind a
+  control return early too, and start every new write function in `src/lib/*-api.ts` with
+  `assertCanWrite(organizationId)`. A new write control or write function needs a per-role test
+  (`permissions.spec.ts` lists every guarded function). Export to Excel is for admins and owners and
+  writes a `record_export` audit row before the file is created; do not add another data download
+  without the same audit call.
+- Organizations, memberships, invitations, and ownership transfers change only through the
+  lifecycle RPCs in `20261206000000_organization_lifecycle.sql`. Clients have no write grants on
+  them, and the lifecycle tables live in the `private` schema without any grants. Operators
+  authorize organization creation with `npm run ops:grant-org`, which prints SQL for the Supabase
+  SQL editor. Each organization has exactly one `owner`. The guard trigger blocks demoting,
+  removing, or reassigning the owner and any membership move; only the ownership-transfer and
+  purge functions (and an operator who sets `teambuilder.allow_owner_change` to `on` inside one
+  transaction) may change an owner. Membership changes are written to
+  `public.organization_audit_log` by a trigger, and the log is append-only. Invitations have no
+  token: they are bound to the signed-in user's confirmed e-mail and must be accepted explicitly.
+  Every new lifecycle RPC pins an empty `search_path`, re-checks the role itself, is rate limited
+  when it can be abused, writes an audit row, and needs entries in the `00_security_baseline`
+  allowlist and a test in `supabase/tests/database/`.
 - Every tenant table carries `organization_id`; client inserts send it explicitly, every
   query filters by it, and composite foreign keys `(organization_id, board_id)` prevent
   cross-organization child rows. A trigger makes `organization_id` immutable after insert.
 - Storage object paths stay `<applicant-id>/cv.pdf` and `<board-id>/job-spec.pdf`; storage
-  policies resolve membership from those ids through `can_access_cv_object` and
-  `can_access_job_spec_object`. Keep existing paths so those helpers keep working.
+  policies resolve the role from those ids through `private.can_use_storage_object`, which
+  also rejects any other object name on insert and update. Keep existing paths so that helper
+  keeps working.
 - Deleting a board cascades to its stages, applicants, events, notes, and fit analyses.
   Deleting an applicant is permanent and also deletes its events, notes, and fit analysis.
   Deleting a stage reassigns its applicants to the first stage, which cannot be deleted or

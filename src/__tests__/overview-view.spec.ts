@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetchHireHistory: vi.fn<() => Promise<unknown>>(),
   fetchRecentEvents: vi.fn<(limit: number) => Promise<unknown>>(),
   exportWorkbook: vi.fn<(sheets: SheetModel[], fileName: string) => Promise<void>>(),
+  recordExport: vi.fn<(organizationId: string, rows: number) => Promise<void>>(),
 }))
 
 vi.mock('@/lib/boards-api', () => ({ fetchBoards: mocks.fetchBoards }))
@@ -24,6 +25,7 @@ vi.mock('@/lib/activity-api', () => ({ fetchRecentEvents: mocks.fetchRecentEvent
 vi.mock('@/lib/applicants-api', () => ({}))
 vi.mock('@/lib/storage-api', () => ({}))
 vi.mock('@/lib/export-xlsx', () => ({ exportWorkbook: mocks.exportWorkbook }))
+vi.mock('@/lib/organization-admin-api', () => ({ recordExport: mocks.recordExport }))
 
 import OverviewView from '@/views/OverviewView.vue'
 import { useBoardsStore } from '@/stores/boards'
@@ -170,6 +172,8 @@ describe('OverviewView', () => {
     mocks.fetchRecentEvents.mockResolvedValue([])
     mocks.exportWorkbook.mockReset()
     mocks.exportWorkbook.mockResolvedValue(undefined)
+    mocks.recordExport.mockReset()
+    mocks.recordExport.mockResolvedValue(undefined)
   })
 
   async function seed(boards: Board[]) {
@@ -739,6 +743,59 @@ describe('OverviewView', () => {
 
       expect(mocks.exportWorkbook).toHaveBeenCalledTimes(2)
       expect(wrapper.text()).not.toContain(EXPORT_ERROR)
+    })
+
+    it('records the export in the audit log before creating the file', async () => {
+      const wrapper = await seed(sampleBoards())
+
+      await exportButton(wrapper)!.trigger('click')
+      await flushPromises()
+
+      expect(mocks.recordExport).toHaveBeenCalledOnce()
+      const [organizationId, rows] = mocks.recordExport.mock.calls[0]!
+      expect(organizationId).toBe('org-1')
+      expect(rows).toBeGreaterThan(0)
+      expect(mocks.recordExport.mock.invocationCallOrder[0]!).toBeLessThan(
+        mocks.exportWorkbook.mock.invocationCallOrder[0]!,
+      )
+    })
+
+    it('creates no file when the audit entry cannot be written', async () => {
+      mocks.recordExport.mockRejectedValue(new Error('audit down'))
+      const wrapper = await seed(sampleBoards())
+
+      await exportButton(wrapper)!.trigger('click')
+      await flushPromises()
+
+      expect(mocks.exportWorkbook).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain(EXPORT_ERROR)
+    })
+
+    it.each(['admin', 'owner'] as const)('is available to the %s role', async (role) => {
+      useOrganizationsStore().memberships = [{ id: 'org-1', name: 'Test Org', role }]
+      const wrapper = await seed(sampleBoards())
+
+      expect(exportButton(wrapper)).toBeTruthy()
+    })
+
+    it('creates no file and writes no audit entry when a member triggers the export anyway', async () => {
+      useOrganizationsStore().memberships = [{ id: 'org-1', name: 'Test Org', role: 'member' }]
+      const wrapper = await seed(sampleBoards())
+      const vm = wrapper.vm as unknown as { exportToExcel: () => Promise<void> }
+
+      await vm.exportToExcel()
+      await flushPromises()
+
+      expect(mocks.recordExport).not.toHaveBeenCalled()
+      expect(mocks.exportWorkbook).not.toHaveBeenCalled()
+    })
+
+    it('is hidden from members, who are read-only', async () => {
+      useOrganizationsStore().memberships = [{ id: 'org-1', name: 'Test Org', role: 'member' }]
+      const wrapper = await seed(sampleBoards())
+
+      expect(exportButton(wrapper)).toBeUndefined()
+      expect(mocks.recordExport).not.toHaveBeenCalled()
     })
 
     it('is hidden when there are neither boards nor history', async () => {

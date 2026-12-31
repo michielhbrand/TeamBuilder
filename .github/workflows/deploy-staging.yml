@@ -135,8 +135,44 @@ jobs:
             --remote="$SUPABASE_PROJECT_ID" \
             --yes
 
-      - name: Deploy fit-analysis
-        run: supabase functions deploy fit-analysis --remote="$SUPABASE_PROJECT_ID" --yes
+      - name: Set organization management secrets
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          MAINTENANCE_SECRET: ${{ secrets.STAGING_MAINTENANCE_SECRET }}
+          SITE_URL: https://michielhbrand.github.io/TeamBuilder/staging/
+        run: |
+          for name in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM MAINTENANCE_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "$name repository secret is not set (staging uses STAGING_MAINTENANCE_SECRET). Add it under Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+          if [ "${#MAINTENANCE_SECRET}" -lt 32 ]; then
+            echo "STAGING_MAINTENANCE_SECRET must be at least 32 characters (openssl rand -base64 36)."
+            exit 1
+          fi
+
+          supabase secrets set \
+            SMTP_HOST="$SMTP_HOST" \
+            SMTP_PORT="$SMTP_PORT" \
+            SMTP_USER="$SMTP_USER" \
+            SMTP_PASSWORD="$SMTP_PASSWORD" \
+            SMTP_FROM="$SMTP_FROM" \
+            MAINTENANCE_SECRET="$MAINTENANCE_SECRET" \
+            SITE_URL="$SITE_URL" \
+            --remote="$SUPABASE_PROJECT_ID" \
+            --yes
+
+      - name: Deploy functions
+        run: |
+          for function_name in fit-analysis invite-member organization-logo organization-maintenance; do
+            supabase functions deploy "$function_name" --remote="$SUPABASE_PROJECT_ID" --yes
+          done
 
   deploy:
     name: 'Staging: Deploy'

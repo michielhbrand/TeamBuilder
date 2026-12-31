@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { applicantActions } from '@/lib/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useBoardsStore } from '@/stores/boards'
 import type { PipelineStep } from '@/types/pipeline'
@@ -13,6 +14,7 @@ const emit = defineEmits<{
   retry: []
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useApplicantsStore()
 const boards = useBoardsStore()
 
@@ -48,7 +50,7 @@ onMounted(revealCurrentStage)
 watch(() => candidate.value?.stepId, revealCurrentStage)
 
 function moveTo(step: PipelineStep): void {
-  if (closed.value || step.id === candidate.value?.stepId) {
+  if (closed.value || !canWrite.value || step.id === candidate.value?.stepId) {
     return
   }
 
@@ -75,8 +77,14 @@ function moveTo(step: PipelineStep): void {
             'applicant-stage-bar__stage--current': index === currentIndex,
           }"
           :aria-current="index === currentIndex ? 'step' : undefined"
-          :title="closed || index === currentIndex ? undefined : `Move to ${step.name}`"
-          :disabled="closed"
+          :title="
+            !canWrite
+              ? readOnlyReason
+              : closed || index === currentIndex
+                ? undefined
+                : `Move to ${step.name}`
+          "
+          :disabled="closed || !canWrite"
           @click="moveTo(step)"
         >
           {{ step.name }}
@@ -93,6 +101,8 @@ function moveTo(step: PipelineStep): void {
           variant="flat"
           prepend-icon="mdi-arrow-right"
           :height="44"
+          :disabled="!canWrite"
+          :title="readOnlyReason"
           @click="store.advanceCandidate(candidate.id)"
         >
           Move to {{ actions.next.name }}
@@ -102,6 +112,8 @@ function moveTo(step: PipelineStep): void {
           variant="outlined"
           prepend-icon="mdi-check-circle-outline"
           :height="44"
+          :disabled="!canWrite"
+          :title="readOnlyReason"
           @click="store.hireCandidate(candidate.id)"
         >
           Hire
@@ -111,6 +123,8 @@ function moveTo(step: PipelineStep): void {
           variant="outlined"
           prepend-icon="mdi-close-circle-outline"
           :height="44"
+          :disabled="!canWrite"
+          :title="readOnlyReason"
           @click="store.rejectCandidate(candidate.id)"
         >
           Reject
@@ -134,6 +148,8 @@ function moveTo(step: PipelineStep): void {
           variant="outlined"
           prepend-icon="mdi-restore"
           :height="44"
+          :disabled="!canWrite"
+          :title="readOnlyReason"
           @click="store.reopenCandidate(candidate.id)"
         >
           Reopen

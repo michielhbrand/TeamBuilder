@@ -32,7 +32,10 @@
     "supabase:seed:user": "node scripts/seed-local-user.mjs",
     "supabase:reset": "supabase db reset && node scripts/seed-local-user.mjs",
     "supabase:push": "supabase db push --remote",
-    "seed:staging": "node scripts/seed-staging.mjs"
+    "seed:staging": "node scripts/seed-staging.mjs",
+    "test:db": "supabase test db",
+    "ops:grant-org": "node scripts/ops-grant-org.mjs",
+    "ops:schedule-jobs": "node scripts/ops-schedule-jobs.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

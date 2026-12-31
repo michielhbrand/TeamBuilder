@@ -19,6 +19,7 @@ import {
 } from '@/lib/compensation'
 import { isPdfFile, printPdfBlob } from '@/lib/pdf'
 import { daysSinceApplied, initials as getInitials } from '@/lib/pipeline'
+import { usePermissions } from '@/lib/use-permissions'
 import { isValidEmail, isValidPhone } from '@/lib/validation'
 import { useApplicantActivityStore } from '@/stores/applicant-activity'
 import { useApplicantsStore, type EditableCandidateField } from '@/stores/applicants'
@@ -37,6 +38,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const store = useApplicantsStore()
 const boards = useBoardsStore()
 const activity = useApplicantActivityStore()
@@ -221,7 +223,7 @@ function syncForm(): void {
 function updateField(field: EditableCandidateField, value: unknown): void {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -250,7 +252,7 @@ function updateField(field: EditableCandidateField, value: unknown): void {
 function updateNoticePeriod(value: unknown): void {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -270,7 +272,7 @@ function updateNoticePeriod(value: unknown): void {
 function updateSalaryExpectation(value: unknown): void {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -306,7 +308,7 @@ function formatSalaryExpectationField(): void {
 function updateEntries(kind: CareerKind, entries: CareerEntry[]): void {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -329,7 +331,7 @@ async function addNote(): Promise<void> {
   const current = candidate.value
   const body = noteDraft.value.trim()
 
-  if (!current || !body) {
+  if (!current || !body || !canWrite.value) {
     return
   }
 
@@ -343,7 +345,7 @@ async function addNote(): Promise<void> {
 }
 
 function requestFitAnalysis(): void {
-  if (!candidate.value || !canAnalyze.value) {
+  if (!candidate.value || !canAnalyze.value || !canWrite.value) {
     return
   }
 
@@ -389,13 +391,15 @@ function maybeAutoFit(): void {
 }
 
 function requestDeleteApplicant(): void {
-  confirmDeleteOpen.value = true
+  if (canWrite.value) {
+    confirmDeleteOpen.value = true
+  }
 }
 
 async function confirmDeleteApplicant(): Promise<void> {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -410,11 +414,19 @@ async function confirmDeleteApplicant(): Promise<void> {
 }
 
 function chooseCv(): void {
+  if (!canWrite.value) {
+    return
+  }
+
   cvError.value = ''
   cvFileInput.value?.click()
 }
 
 function chooseJobSpec(): void {
+  if (!canWrite.value) {
+    return
+  }
+
   specError.value = ''
   specFileInput.value?.click()
 }
@@ -425,7 +437,7 @@ async function onCvSelected(event: Event): Promise<void> {
   const current = candidate.value
   input.value = ''
 
-  if (!file || !current) {
+  if (!file || !current || !canWrite.value) {
     return
   }
 
@@ -513,7 +525,7 @@ async function onJobSpecSelected(event: Event): Promise<void> {
   const currentBoard = board.value
   input.value = ''
 
-  if (!file || !currentBoard) {
+  if (!file || !currentBoard || !canWrite.value) {
     return
   }
 
@@ -542,7 +554,7 @@ async function onJobSpecSelected(event: Event): Promise<void> {
 async function removeCv(): Promise<void> {
   const current = candidate.value
 
-  if (!current) {
+  if (!current || !canWrite.value) {
     return
   }
 
@@ -725,6 +737,8 @@ onBeforeUnmount(() => {
                 variant="text"
                 :height="40"
                 :width="40"
+                :disabled="!canWrite"
+                :title="readOnlyReason"
                 @click="store.toggleFavorite(candidate.id)"
               />
               <v-menu location="bottom end" :offset="4">
@@ -744,6 +758,7 @@ onBeforeUnmount(() => {
                     class="candidate-menu__reject"
                     prepend-icon="mdi-delete-outline"
                     title="Delete applicant"
+                    :disabled="!canWrite"
                     @click="requestDeleteApplicant"
                   />
                 </v-list>
@@ -794,12 +809,14 @@ onBeforeUnmount(() => {
             <v-text-field
               label="Full name"
               :model-value="form.name"
+              :readonly="!canWrite"
               hide-details
               @update:model-value="updateField('name', $event)"
             />
             <v-text-field
               label="Current role"
               :model-value="form.currentRole"
+              :readonly="!canWrite"
               hide-details
               @update:model-value="updateField('currentRole', $event)"
             />
@@ -807,6 +824,7 @@ onBeforeUnmount(() => {
               label="Email (optional)"
               type="email"
               :model-value="form.email"
+              :readonly="!canWrite"
               :error-messages="fieldErrors.email"
               hide-details="auto"
               @update:model-value="updateField('email', $event)"
@@ -815,6 +833,7 @@ onBeforeUnmount(() => {
               label="Phone (optional)"
               type="tel"
               :model-value="form.phone"
+              :readonly="!canWrite"
               :error-messages="fieldErrors.phone"
               hide-details="auto"
               @update:model-value="updateField('phone', $event)"
@@ -825,6 +844,7 @@ onBeforeUnmount(() => {
               min="0"
               step="0.1"
               :model-value="numericForm.noticePeriodMonths"
+              :readonly="!canWrite"
               :error-messages="numericErrors.noticePeriodMonths"
               hide-details="auto"
               @update:model-value="updateNoticePeriod"
@@ -836,6 +856,7 @@ onBeforeUnmount(() => {
               min="0"
               step="0.01"
               :model-value="numericForm.salaryExpectationCents"
+              :readonly="!canWrite"
               :error-messages="numericErrors.salaryExpectationCents"
               hide-details="auto"
               @update:model-value="updateSalaryExpectation"
@@ -844,12 +865,14 @@ onBeforeUnmount(() => {
             <v-text-field
               label="REM channel"
               :model-value="form.remChannel"
+              :readonly="!canWrite"
               hide-details
               @update:model-value="updateField('remChannel', $event)"
             />
             <v-text-field
               label="Salary band"
               :model-value="form.salaryBand"
+              :readonly="!canWrite"
               hide-details
               @update:model-value="updateField('salaryBand', $event)"
             />
@@ -872,6 +895,8 @@ onBeforeUnmount(() => {
                 v-model="noteDraft"
                 class="applicant-composer__input"
                 aria-label="Note"
+                :disabled="!canWrite"
+                :title="readOnlyReason"
                 placeholder="Write a note for the team..."
                 rows="2"
               />
@@ -881,7 +906,7 @@ onBeforeUnmount(() => {
                   color="primary"
                   variant="flat"
                   :height="40"
-                  :disabled="!noteDraft.trim()"
+                  :disabled="!canWrite || !noteDraft.trim()"
                   :loading="noteSaving"
                   @click="addNote"
                 >
@@ -951,7 +976,7 @@ onBeforeUnmount(() => {
                       class="candidate-menu__reject"
                       prepend-icon="mdi-delete-outline"
                       title="Remove CV"
-                      :disabled="cvBusy"
+                      :disabled="cvBusy || !canWrite"
                       @click="removeCv"
                     />
                   </v-list>
@@ -980,7 +1005,8 @@ onBeforeUnmount(() => {
             <v-btn
               variant="outlined"
               prepend-icon="mdi-upload"
-              :disabled="cvBusy"
+              :disabled="cvBusy || !canWrite"
+              :title="readOnlyReason"
               :loading="cvBusy"
               @click="chooseCv"
             >
@@ -1072,7 +1098,8 @@ onBeforeUnmount(() => {
                 variant="outlined"
                 prepend-icon="mdi-refresh"
                 :height="36"
-                :disabled="!canAnalyze || fitAnalyzing"
+                :disabled="!canAnalyze || fitAnalyzing || !canWrite"
+                :title="readOnlyReason"
                 @click="requestFitAnalysis"
               >
                 Re-run
@@ -1099,7 +1126,8 @@ onBeforeUnmount(() => {
                 color="primary"
                 variant="outlined"
                 prepend-icon="mdi-upload"
-                :disabled="cvBusy"
+                :disabled="cvBusy || !canWrite"
+                :title="readOnlyReason"
                 :loading="cvBusy"
                 @click="chooseCv"
               >
@@ -1110,7 +1138,8 @@ onBeforeUnmount(() => {
                 color="primary"
                 variant="outlined"
                 prepend-icon="mdi-file-upload-outline"
-                :disabled="specBusy"
+                :disabled="specBusy || !canWrite"
+                :title="readOnlyReason"
                 :loading="specBusy"
                 @click="chooseJobSpec"
               >
@@ -1142,7 +1171,8 @@ onBeforeUnmount(() => {
                 variant="outlined"
                 prepend-icon="mdi-refresh"
                 :height="36"
-                :disabled="!canAnalyze"
+                :disabled="!canAnalyze || !canWrite"
+                :title="readOnlyReason"
                 @click="requestFitAnalysis"
               >
                 Re-run analysis
@@ -1227,7 +1257,8 @@ onBeforeUnmount(() => {
             <v-btn
               color="primary"
               prepend-icon="mdi-file-compare"
-              :disabled="!canAnalyze"
+              :disabled="!canAnalyze || !canWrite"
+              :title="readOnlyReason"
               @click="requestFitAnalysis"
             >
               Analyze CV

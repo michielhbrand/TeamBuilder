@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthShell from '@/components/AuthShell.vue'
+import { checkBreached } from '@/lib/password-breach'
+import { passwordRule } from '@/lib/password-policy'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -60,10 +62,12 @@ const footerLabel = computed(() => {
   return needsLinkConfirmation.value ? 'Prefer to sign in?' : 'Link expired?'
 })
 
-const passwordRules = [
-  (value: string) => Boolean(value) || 'Password is required',
-  (value: string) => value.length >= 8 || 'Use at least 8 characters',
-]
+const passwordRules = [passwordRule(() => auth.user?.email ?? '')]
+const breachWarning = ref(false)
+
+watch(password, () => {
+  breachWarning.value = false
+})
 
 const confirmationRules = [
   (value: string) => Boolean(value) || 'Confirm your password',
@@ -82,6 +86,11 @@ async function confirmLink(): Promise<void> {
 async function submit(): Promise<void> {
   const validation = await form.value?.validate()
   if (!validation?.valid) {
+    return
+  }
+
+  if (!breachWarning.value && (await checkBreached(password.value)) === 'breached') {
+    breachWarning.value = true
     return
   }
 
@@ -153,7 +162,7 @@ async function goToLogin(): Promise<void> {
           v-model="password"
           autocomplete="new-password"
           label="New password"
-          placeholder="At least 8 characters"
+          placeholder="At least 12 characters"
           prepend-inner-icon="mdi-lock-outline"
           required
           :rules="passwordRules"
@@ -173,6 +182,11 @@ async function goToLogin(): Promise<void> {
           :type="showPassword ? 'text' : 'password'"
         />
 
+        <v-alert v-if="breachWarning" density="compact" type="warning">
+          This password appears in a public list of leaked passwords. Choose a different one, or
+          press Save password again to use it anyway.
+        </v-alert>
+
         <v-btn block color="primary" :loading="auth.loading" size="large" type="submit">
           Save password
           <v-icon end icon="mdi-arrow-right" />
@@ -181,7 +195,10 @@ async function goToLogin(): Promise<void> {
 
       <div v-if="!success" class="auth-note">
         <v-icon icon="mdi-shield-lock-outline" size="18" />
-        <p>Use at least 8 characters. Pick something you do not use anywhere else.</p>
+        <p>
+          Use at least 12 characters with upper and lower case letters, a number, and a symbol. Pick
+          something you do not use anywhere else.
+        </p>
       </div>
     </template>
 

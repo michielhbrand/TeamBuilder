@@ -10,6 +10,7 @@ import {
   isEntryEmpty,
   sortEntries,
 } from '@/lib/career'
+import { usePermissions } from '@/lib/use-permissions'
 import type { CareerEntry, CareerKind } from '@/types/pipeline'
 
 const props = withDefaults(
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   hover: [id: string | null]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const editingId = ref<string | null>(null)
 const draft = ref<CareerEntry | null>(null)
 const isNew = ref(false)
@@ -195,6 +197,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer))
             icon="mdi-pencil-outline"
             size="small"
             variant="text"
+            :disabled="!canWrite"
+            :title="readOnlyReason"
             :aria-label="`Edit ${entry.title || copy.noun}`"
             @click="startEdit(entry)"
           />
@@ -221,6 +225,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer))
       class="career-add"
       variant="outlined"
       block
+      :disabled="!canWrite"
+      :title="readOnlyReason"
       prepend-icon="mdi-plus"
       @click="startAdd"
     >

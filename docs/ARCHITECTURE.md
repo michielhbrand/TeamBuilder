@@ -242,10 +242,70 @@ keeps the session current while the tab is open.
 
 The schema lives in `supabase/migrations/`:
 
-- `public.organizations` — tenant name and timestamps.
+- `public.organizations` — tenant name (2 to 80 trimmed characters), timestamps, `created_by`,
+  and the soft-delete columns `deleted_at`, `deleted_by`, `purge_after`.
 - `public.organization_members` — `(organization_id, user_id)` primary key and a `role`
   (`owner`, `admin`, or `member`). Only the service role writes these tables; members can read
-  their own organization and membership rows.
+  their own organization and membership rows. A partial unique index allows one owner per
+  organization, and a guard trigger blocks demoting, removing, or reassigning the owner.
+- `public.organization_audit_log` — append-only membership history (added, removed, role
+  changed) written by a trigger; readable by admins and owners of the organization; it has no
+  foreign key to organizations so it survives a purge.
+- `private` schema — role helpers (`org_role`, `is_org_reader`, `is_org_writer`,
+  `is_org_admin`, `can_use_storage_object`, `mfa_ok`, `mfa_enforced`) and the lifecycle tables:
+  `creation_grants` (who may create an organization, by confirmed e-mail), `invitations`,
+  `ownership_transfers`, `rate_limits`, `reserved_names`, and `notifications` (an outbox for
+  e-mails). The tables have row level security and no grants, so they are reachable only through
+  the `security definer` functions below. The schema is not in the Data API `schemas` list, and
+  `src/__tests__/supabase-config.spec.ts` fails if it is ever added.
+
+Organization lifecycle (all through RPCs, never direct writes):
+
+- Create: `create_organization(name)` needs a grant for the caller's confirmed e-mail (set by the
+  operator with `npm run ops:grant-org`), consumes it, and makes the caller the owner.
+- Join: `create_invitation` (admin or member, never owner), `my_pending_invitations`,
+  `accept_invitation`, `decline_invitation`, `revoke_invitation`, `list_invitations`. An
+  invitation has no token: it is bound to the signed-in user's confirmed e-mail and expires after
+  seven days.
+- Manage: `list_members` (admins also see e-mails), `change_member_role`, `remove_member`,
+  `leave_organization`, `rename_organization`, `request_ownership_transfer`,
+  `accept_ownership_transfer`, `cancel_ownership_transfer`, `record_export`, `list_audit_log`.
+- End: `delete_organization(id, typed name)` soft deletes for seven days, `restore_organization`
+  brings it back, and `purge_organization` (service role only) removes every row after the
+  Edge Function has deleted the storage objects listed by `organization_storage_paths`.
+- Every RPC pins an empty `search_path`, re-checks role and organization state, is rate limited
+  where it can be abused (error code `PT429`), and writes to the audit log. Sensitive actions call
+  `private.require_step_up()`; both that and `private.mfa_ok()` pass until Phase 4 makes
+  `private.mfa_enforced()` return true.
+- Outgoing work is done by Edge Functions, never by the browser or the database:
+  - `invite-member` creates the invitation as the caller (so every database rule applies first),
+    then sends a Supabase invite to a new address or a link-free notice to an existing account. The
+    response is the same in every case.
+  - `organization-logo` checks the owner, then rebuilds the uploaded SVG from a strict allowlist
+    (`supabase/functions/_shared/svg.ts`) before storing it in the private `org-logos` bucket.
+  - `organization-maintenance` is called every few minutes by pg_cron with a shared secret. It sends
+    queued e-mails from `private.notifications`, queues the day 3 and day 6 deletion reminders, and
+    purges organizations past their grace period (stored files first, then `purge_organization`).
+  - `fit-analysis` refuses members and spends a per-person and per-organization quota.
+  - Only `supabase/functions/_shared/runtime.ts` creates Supabase clients or SMTP connections; the
+    logic in `flows.ts` takes them as arguments and is unit tested without a network.
+- Multi-factor authentication: `private.security_settings` holds one row, `mfa_enforced`, that only an
+  operator changes (`select private.enable_mfa_enforcement()` refuses unless every organization owner has
+  a verified authenticator; `disable_mfa_enforcement()` always works; a missing row enforces). When on,
+  `private.mfa_ok()` requires an `aal2` session for every role in `is_org_reader` and `is_org_writer`,
+  so a password alone reads nothing; the organization name and the person's own membership stay
+  visible so the app can show who they are while it asks for a code. Sensitive RPCs (admin grants and
+  removals, rename, transfer, delete, logo, organization creation) also need a code confirmed in the
+  last five minutes (`private.require_step_up()` reads the `amr` claim). The app learns the setting from
+  `public.mfa_required()`.
+- A person may not belong to two live organizations with the same normalized name (case,
+  accents, and whitespace ignored). It is checked when they create one or accept an invitation,
+  never at rename, so no one can probe other people's organizations.
+
+Roles: `member` reads only; `admin` and `owner` read and write. RLS uses `private.is_org_reader`
+for `select` and `private.is_org_writer` for `insert`, `update`, and `delete`; a soft-deleted
+organization has no role for anyone. The board RPCs raise `42501` for readers without write
+permission. The `fit-analysis` Edge Function refuses members and deleted organizations.
 
 Every tenant table below carries `organization_id`. Client inserts send it, queries filter by
 it, and composite `(organization_id, board_id)` foreign keys keep child rows inside one
@@ -311,8 +371,9 @@ at `<applicant-id>/cv.pdf`; the `applicants.cv_path` and `applicants.cv_name` co
 object reference and original filename. Board job specs use the private `job-specs` bucket at
 `<board-id>/job-spec.pdf`; the `boards.job_spec_path` and `boards.job_spec_name` columns hold
 the reference and original filename. Storage policies allow the `authenticated` role and
-resolve organization membership from the applicant or board id in the object path through
-`can_access_cv_object` and `can_access_job_spec_object`. Keep the existing object paths.
+resolve the caller's role from the applicant or board id in the object path through
+`private.can_use_storage_object` (members read, admins and owners write and delete; inserts and
+updates accept only `<uuid>/cv.pdf` and `<uuid>/job-spec.pdf`). Keep the existing object paths.
 The storage store removes stored objects when a CV, job spec, applicant, or board is deleted.
 
 Every PDF upload passes through the browser compressor in `src/lib/pdf.ts` before it reaches
@@ -397,6 +458,41 @@ space on values that equal a JavaScript built-in property name such as `construc
 `toString` (a workaround for a shared-string bug in the library). Excel filter dropdowns are not offered because the library cannot write
 them. The button is disabled until the history store has loaded without an error, so the file never
 silently omits history. A failed export shows an inline alert and leaves all state unchanged.
+
+The export is shown to admins and owners only (`usePermissions().canWrite`), and `exportToExcel`
+returns early for anyone else. Before the file is created it calls `record_export(organizationId,
+rowCount)` through `organization-admin-api.ts`, which writes an audit row. If that call fails, no file
+is created and the same inline alert appears. The audit row records that an export happened and how
+many rows it held; it does not hold the data.
+
+### Organization management and permissions
+
+Roles are `owner`, `admin`, and `member`, and the database enforces them (`docs/MULTI_TENANCY_PLAN.md`
+sections 4 and 5). The screens only avoid showing controls that would fail.
+
+- `src/lib/use-permissions.ts`: `usePermissions()` returns `role`, `canWrite` (owner or admin),
+  `isOwner`, and `readOnlyReason` for the active organization, read from the organizations store.
+- `src/lib/write-guard.ts`: `assertCanWrite(organizationId?)` throws `READ_ONLY_REASON` for a member. It
+  is the first line of all 19 write functions in `boards-api`, `applicants-api`, `activity-api`,
+  `storage-api`, and `fit-api`, so a member's write is refused before any request is made. Reads are
+  never guarded. An unknown role is let through so the database decides.
+- Components disable write controls (not hide them) with `READ_ONLY_REASON` as the title, and the
+  handlers behind them return early, so typed input or a keyboard shortcut cannot reach a store.
+- `src/stores/organization-admin.ts` owns members, invitations, the audit list, the caller's pending
+  invitations and ownership requests, deleted organizations, and the creation allowance. Responses that
+  arrive after the organization changed are dropped (epoch guard). Sensitive actions (role change,
+  removal, transfer, delete, logo) first ask for a fresh authenticator code through the MFA store and
+  retry once if the server asks for a newer one. Every action reloads from the database afterwards.
+- `src/lib/organization-admin-api.ts` wraps the lifecycle RPCs and the `invite-member` and
+  `organization-logo` functions. Errors go through `toOrgError` (`src/lib/org-errors.ts`): only a short
+  list of known plain messages reaches the screen; anything else becomes "That did not work. Try again in
+  a moment."
+- Screens: `/members`, `/organization`, `/invitations`, `/create-organization`, and `/no-organization`.
+  `route-policy.ts` lets a signed-in person without a membership reach `/no-organization`, `/invitations`,
+  and `/create-organization` only.
+- `AppShell` lists organizations with `organizationLabels` (organizations that share a name get a role and
+  short id), links to invitations and creation, and shows a banner with Restore while the active
+  organization is in its deletion grace period.
 
 ### Hiring history
 
@@ -568,7 +664,8 @@ is open.
 
 RLS is enabled on every organization and tenant table. Table privileges are explicitly
 granted to `authenticated` and revoked from `anon`; RLS policies then check
-`public.is_org_member(organization_id)` and grant the operations each table needs. Board
+`private.is_org_reader(organization_id)` (reads) or `private.is_org_writer(organization_id)`
+(writes) and grant the operations each table needs. Board
 tables allow `select`, `insert`, `update`, and `delete`; applicant events allow `select` only
 and applicant notes allow `select` and `insert`; fit analyses and board requirement sets allow
 `select` only; hiring history allows `select` only. Events are written by database triggers,
@@ -578,6 +675,14 @@ Supabase administrator creates or changes them. RLS alone is not sufficient beca
 also requires the underlying table grants. RPC execution is revoked from `public` and `anon`
 and granted to `authenticated`; the `create_board` and `bump_hiring_month` RPCs carry the
 organization id explicitly and validate membership.
+
+`authenticated` holds only select, insert, update, and delete where a table needs them; it holds
+no TRUNCATE, TRIGGER, REFERENCES, or MAINTAIN, because TRUNCATE ignores RLS. New objects in
+`public` inherit no grants (migration `20261204000000_least_privilege_grants.sql`), so every new
+table or function needs explicit grants, and the pgTAP suites in `supabase/tests/database/`
+(run with `npm run test:db`, and by the `Database tests` CI job) list the exact allowed table
+grants and callable functions and fail until you update them. They also assert cross-tenant
+isolation for a member of each of two organizations, a user without a membership, and `anon`.
 
 `src/lib/boards-api.ts`, `applicants-api.ts`, `activity-api.ts`, `storage-api.ts`, and
 `fit-api.ts` own Supabase queries, Edge Function invocation, and error-throwing boundaries,

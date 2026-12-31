@@ -9,6 +9,7 @@ import {
 import type { ApplicantPatch, ApplicantRow } from '@/lib/api-shared'
 import { serializeEntries } from '@/lib/career'
 import type { CareerEntry, Candidate } from '@/types/pipeline'
+import { assertCanWrite } from '@/lib/write-guard'
 
 export type { ApplicantPatch } from '@/lib/api-shared'
 
@@ -26,6 +27,7 @@ export async function createApplicant(
     skills?: string[]
   },
 ): Promise<Candidate> {
+  assertCanWrite(organizationId)
   const { data, error } = await supabase
     .from('applicants')
     .insert({
@@ -53,6 +55,7 @@ export async function updateApplicant(
   id: string,
   input: ApplicantPatch,
 ): Promise<void> {
+  assertCanWrite(organizationId)
   const patch = applicantPatch(input)
 
   if (!Object.keys(patch).length) {
@@ -68,6 +71,7 @@ export async function updateApplicant(
 }
 
 export async function deleteApplicant(organizationId: string, id: string): Promise<void> {
+  assertCanWrite(organizationId)
   const { error } = await supabase
     .from('applicants')
     .delete()
@@ -81,6 +85,7 @@ export async function reopenApplicantIfStatus(
   id: string,
   expectedStatus: 'hired' | 'rejected',
 ): Promise<boolean> {
+  assertCanWrite(organizationId)
   const { data, error } = await supabase
     .from('applicants')
     .update({ status: 'active' })

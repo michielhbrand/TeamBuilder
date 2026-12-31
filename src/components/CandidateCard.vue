@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { usePermissions } from '@/lib/use-permissions'
 import { useApplicantsStore } from '@/stores/applicants'
 import { useFitStore } from '@/stores/fit'
 import {
@@ -32,7 +33,8 @@ const menuList = ref<{ $el: HTMLElement } | null>(null)
 const actions = computed(() => applicantActions(props.board, props.candidate))
 const next = computed(() => actions.value.next)
 const previous = computed(() => actions.value.previous)
-const canDrag = computed(() => Boolean(next.value || previous.value))
+const { canWrite } = usePermissions()
+const canDrag = computed(() => canWrite.value && Boolean(next.value || previous.value))
 const otherSteps = computed(() =>
   props.board.steps.filter((step) => step.id !== props.candidate.stepId),
 )
@@ -192,6 +194,7 @@ function onDragEnd(): void {
             : `Add ${candidate.name} to favorites`
         "
         :aria-pressed="candidate.favorite"
+        :disabled="!canWrite"
         @click.stop="store.toggleFavorite(candidate.id)"
       />
     </div>
@@ -236,7 +239,7 @@ function onDragEnd(): void {
 
       <div class="candidate-tools" @click.stop>
         <v-btn
-          v-if="previous"
+          v-if="previous && canWrite"
           class="candidate-tool"
           icon="mdi-chevron-left"
           variant="text"
@@ -244,7 +247,7 @@ function onDragEnd(): void {
           @click="moveTo(previous)"
         />
         <v-btn
-          v-if="next"
+          v-if="next && canWrite"
           class="candidate-tool"
           icon="mdi-chevron-right"
           variant="text"
@@ -279,20 +282,22 @@ function onDragEnd(): void {
               @click="fromMenu(openProfile)"
             />
             <v-list-item
-              v-if="otherSteps.length"
+              v-if="otherSteps.length && canWrite"
               prepend-icon="mdi-arrow-right"
               append-icon="mdi-chevron-right"
               title="Move to..."
               @click="showStages(true)"
             />
-            <v-divider class="my-1" />
+            <v-divider v-if="canWrite" class="my-1" />
             <v-list-item
+              v-if="canWrite"
               class="candidate-menu__hire"
               prepend-icon="mdi-check-circle-outline"
               title="Hire"
               @click="fromMenu(() => store.hireCandidate(candidate.id))"
             />
             <v-list-item
+              v-if="canWrite"
               class="candidate-menu__reject"
               prepend-icon="mdi-close-circle-outline"
               title="Reject"

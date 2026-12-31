@@ -34,8 +34,10 @@ if (!email.includes('@')) {
   process.exit(1)
 }
 
-if (password.length < 8) {
-  console.error('LOCAL_USER_PASSWORD must be at least 8 characters.')
+if (password.length < 12) {
+  console.error(
+    'LOCAL_USER_PASSWORD must be at least 12 characters with upper and lower case letters, a number, and a symbol.',
+  )
   process.exit(1)
 }
 
@@ -101,6 +103,18 @@ try {
     throw new Error('the user was saved but its id was not returned')
   }
 
+  const ownerResponse = await fetch(
+    `${status.API_URL}/rest/v1/organization_members?select=user_id&organization_id=eq.${DEFAULT_ORGANIZATION_ID}&role=eq.owner`,
+    { headers },
+  )
+
+  if (!ownerResponse.ok) {
+    throw new Error(`could not read the organization owner (${ownerResponse.status})`)
+  }
+
+  const owners = await ownerResponse.json()
+  const role = owners.length === 0 ? 'owner' : 'admin'
+
   const membershipResponse = await fetch(
     `${status.API_URL}/rest/v1/organization_members?on_conflict=organization_id,user_id`,
     {
@@ -112,7 +126,7 @@ try {
       body: JSON.stringify({
         organization_id: DEFAULT_ORGANIZATION_ID,
         user_id: userId,
-        role: 'owner',
+        role,
       }),
     },
   )

@@ -3,6 +3,9 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createVuetify } from 'vuetify'
 import CandidateCard from '@/components/CandidateCard.vue'
+import { useApplicantsStore } from '@/stores/applicants'
+import { useOrganizationsStore } from '@/stores/organizations'
+import type { OrganizationRole } from '@/types/organization'
 import type { Board, Candidate } from '@/types/pipeline'
 
 const day = 24 * 60 * 60 * 1000
@@ -61,9 +64,16 @@ function mountCard(overrides: Partial<Candidate> = {}) {
 
 const interactive = 'button, a[href], input, select, textarea, [role="button"], [tabindex]'
 
+function setRole(role: OrganizationRole): void {
+  const organizations = useOrganizationsStore()
+  organizations.memberships = [{ id: 'org-1', name: 'Test Org', role }]
+  organizations.activeOrganizationId = 'org-1'
+}
+
 describe('CandidateCard', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    setRole('owner')
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -78,6 +88,48 @@ describe('CandidateCard', () => {
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
+
+  describe('for a member', () => {
+    it('offers no way to move, hire or reject, and cannot be dragged', () => {
+      setRole('member')
+      const wrapper = mountCard()
+
+      expect(wrapper.find('button[aria-label*="Move Zanele Khumalo"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Hire')
+      expect(wrapper.text()).not.toContain('Reject')
+      expect(wrapper.attributes('draggable')).not.toBe('true')
+    })
+
+    it('disables the favorite star and never toggles it', async () => {
+      setRole('member')
+      const toggle = vi.spyOn(useApplicantsStore(), 'toggleFavorite')
+      const wrapper = mountCard()
+      const star = wrapper.get('.candidate-favorite')
+
+      expect(star.attributes('disabled')).toBeDefined()
+      await star.trigger('click')
+      expect(toggle).not.toHaveBeenCalled()
+    })
+
+    it('still lets the member open the profile', async () => {
+      setRole('member')
+      const wrapper = mountCard()
+
+      await wrapper.get('button[aria-label="Open profile for Zanele Khumalo"]').trigger('click')
+      expect(wrapper.emitted('open-profile')).toHaveLength(1)
+    })
+  })
+
+  it.each(['admin', 'owner'] as const)(
+    'keeps the favorite star enabled for the %s role',
+    (role) => {
+      setRole(role)
+      const wrapper = mountCard()
+
+      expect(wrapper.get('.candidate-favorite').attributes('disabled')).toBeUndefined()
+      expect(wrapper.find('button[aria-label*="Move Zanele Khumalo"]').exists()).toBe(true)
+    },
+  )
 
   it('the card root is not a button', () => {
     const wrapper = mountCard()

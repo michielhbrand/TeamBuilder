@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { FIT_ANALYSIS_SELECT, fail, mapFitAnalysis } from '@/lib/api-shared'
 import type { FitAnalysis, FitAnalysisRow, FitAnalyzeInput } from '@/types/fit'
+import { assertCanWrite } from '@/lib/write-guard'
 
 export async function fetchApplicantFitAnalysis(
   organizationId: string,
@@ -36,6 +37,7 @@ export async function fetchBoardFitAnalyses(
 }
 
 export async function analyzeApplicantFit(input: FitAnalyzeInput): Promise<FitAnalysis> {
+  assertCanWrite()
   const { data, error } = await supabase.functions.invoke('fit-analysis', {
     body: input,
   })

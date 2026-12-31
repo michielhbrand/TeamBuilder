@@ -8,6 +8,7 @@ import {
 } from '@/lib/api-shared'
 import type { ApplicantEventRow, ApplicantNoteRow } from '@/lib/api-shared'
 import type { ApplicantEvent, ApplicantNote } from '@/types/pipeline'
+import { assertCanWrite } from '@/lib/write-guard'
 
 export async function fetchApplicantEvents(
   organizationId: string,
@@ -44,6 +45,7 @@ export async function fetchRecentEvents(
 }
 
 export async function recordApplicantEditEvent(applicantId: string): Promise<void> {
+  assertCanWrite()
   const { error } = await supabase.rpc('record_applicant_edit_event', {
     p_applicant_id: applicantId,
   })
@@ -78,6 +80,7 @@ export async function createApplicantNote(
     body: string
   },
 ): Promise<ApplicantNote> {
+  assertCanWrite(organizationId)
   const { data, error } = await supabase
     .from('applicant_notes')
     .insert({

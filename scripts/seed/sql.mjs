@@ -34,7 +34,7 @@ export function buildSql(dataset, { replace, rehearse, seedEmail = null }) {
 
   if (seedEmail) {
     parts.push(
-      `insert into public.organization_members (organization_id, user_id, role)\nselect ${str(SEED_ORGANIZATION_ID)}, id, 'owner' from auth.users where lower(email) = lower(${str(seedEmail)})\non conflict (organization_id, user_id) do nothing;`,
+      `insert into public.organization_members (organization_id, user_id, role)\nselect ${str(SEED_ORGANIZATION_ID)}, id,\n  case when exists (select 1 from public.organization_members where organization_id = ${str(SEED_ORGANIZATION_ID)} and role = 'owner') then 'admin' else 'owner' end\nfrom auth.users where lower(email) = lower(${str(seedEmail)})\non conflict (organization_id, user_id) do nothing;`,
     )
   }
 

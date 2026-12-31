@@ -18,6 +18,7 @@ import {
   type FitComparisonSelection,
 } from '@/lib/fit-compare'
 import { useMediaQuery } from '@/lib/use-media-query'
+import { usePermissions } from '@/lib/use-permissions'
 import { useBoardsStore } from '@/stores/boards'
 import { useFitStore } from '@/stores/fit'
 import type { FitWeightKey, FitWeights } from '@/types/fit'
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   'refresh-fit': [applicantId: string]
 }>()
 
+const { canWrite, readOnlyReason } = usePermissions()
 const boards = useBoardsStore()
 const fit = useFitStore()
 const isPhone = useMediaQuery('(max-width: 720px)')
@@ -173,7 +175,7 @@ function setWeight(key: FitWeightKey, value: number | number[]): void {
 }
 
 async function saveWeights(): Promise<void> {
-  if (!draftValid.value || savingWeights.value) {
+  if (!canWrite.value || !draftValid.value || savingWeights.value) {
     return
   }
 
@@ -362,7 +364,8 @@ function openApplicant(applicantId: string): void {
         <v-btn variant="text" @click="weightsOpen = false">Cancel</v-btn>
         <v-btn
           color="primary"
-          :disabled="!draftValid || savingWeights"
+          :disabled="!canWrite || !draftValid || savingWeights"
+          :title="readOnlyReason"
           :loading="savingWeights"
           @click="saveWeights"
         >
