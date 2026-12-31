@@ -52,6 +52,15 @@ export function jsonResponse(
   origin: string | null,
   allowed: Set<string>,
 ): Response {
+  // A 204 (the answer to a browser preflight) must not carry a body, or the runtime throws and the
+  // browser sees a failed preflight with no CORS headers.
+  if (body === null || status === 204) {
+    return new Response(null, {
+      status,
+      headers: { ...corsHeaders(origin, allowed), 'Cache-Control': 'no-store' },
+    })
+  }
+
   return new Response(JSON.stringify(body), {
     status,
     headers: {

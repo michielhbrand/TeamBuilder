@@ -5,6 +5,7 @@ import {
   corsHeaders,
   errorBody,
   isUuid,
+  jsonResponse,
   mapRpcError,
   parseAllowedOrigins,
   readJsonBody,
@@ -96,6 +97,35 @@ describe('http helpers', () => {
     await expect(
       readJsonBody(make('{}', { 'content-length': '999999' }), 100),
     ).rejects.toMatchObject({ status: 413 })
+  })
+
+  it('answers a browser preflight with a body-less 204 that carries the CORS headers', async () => {
+    const allowed = parseAllowedOrigins(undefined, ['https://app.example'])
+    const response = jsonResponse(null, 204, 'https://app.example', allowed)
+
+    expect(response.status).toBe(204)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://app.example')
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain('authorization')
+    expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST')
+    expect(await response.text()).toBe('')
+  })
+
+  it('does not grant a preflight to an origin that is not allowed', () => {
+    const allowed = parseAllowedOrigins(undefined, ['https://app.example'])
+    const response = jsonResponse(null, 204, 'https://evil.example', allowed)
+
+    expect(response.status).toBe(204)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('still sends JSON bodies with CORS headers for real answers', async () => {
+    const allowed = parseAllowedOrigins(undefined, ['https://app.example'])
+    const response = jsonResponse({ ok: true }, 200, 'https://app.example', allowed)
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('application/json')
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://app.example')
+    expect(await response.json()).toEqual({ ok: true })
   })
 
   it('compares secrets without short-circuiting on length', () => {
