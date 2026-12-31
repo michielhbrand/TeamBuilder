@@ -247,12 +247,14 @@ select is(
     has_function_privilege('service_role', 'public.purge_organization(uuid)', 'execute')
     and has_function_privilege('service_role', 'public.organizations_due_for_purge()', 'execute')
     and has_function_privilege('service_role', 'public.organization_storage_paths(uuid)', 'execute')
+    and has_function_privilege('service_role', 'public.stale_accounts(integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.stale_accounts(integer)', 'execute')
     and not has_function_privilege('authenticated', 'public.purge_organization(uuid)', 'execute')
     and not has_function_privilege('authenticated', 'public.organizations_due_for_purge()', 'execute')
     and not has_function_privilege('authenticated', 'public.organization_storage_paths(uuid)', 'execute')
   ),
   true,
-  'purge functions are callable by service_role only'
+  'purge and clean-up functions are callable by service_role only'
 );
 
 select is(

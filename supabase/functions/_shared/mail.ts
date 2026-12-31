@@ -164,7 +164,7 @@ function build(content: Content, siteUrl: string): MailMessage {
 }
 
 // `link` is the personal sign-up link for someone with no account yet. Without it the person already
-// has an account, so the e-mail points at the site and they accept from the Invitations page.
+// has an account, so the e-mail points at the site: signing in is what adds them.
 export function renderInvitation(
   input: {
     to: string
@@ -207,7 +207,7 @@ export function renderInvitation(
       heading: `Join ${organization} on TeamBuilder`,
       lines: [
         `${who} invited you to join ${organization} on TeamBuilder as ${role}.`,
-        'You already have a TeamBuilder account. Sign in and open Invitations to join.',
+        'You already have a TeamBuilder account. Sign in with this e-mail address and you are added to the organization straight away.',
       ],
       notes: [
         'The invitation expires after 7 days. If you were not expecting it, ignore this e-mail and nothing happens.',

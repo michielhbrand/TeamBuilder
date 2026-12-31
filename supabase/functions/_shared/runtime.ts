@@ -141,6 +141,12 @@ export function adminDb(admin: SupabaseClient): AdminDb {
     },
     purge: (organizationId) =>
       admin.rpc('purge_organization', { p_organization_id: organizationId }),
+    staleAccounts: (limit) => admin.rpc('stale_accounts', { p_limit: limit }),
+    deleteAccount: async (userId) => {
+      const { error } = await admin.auth.admin.deleteUser(userId)
+
+      return { error }
+    },
   }
 }
 

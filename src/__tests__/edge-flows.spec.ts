@@ -43,6 +43,8 @@ function adminDb(overrides: Partial<AdminDb> = {}): AdminDb {
     storagePaths: stub(() => ok([])),
     removeObjects: stub(() => Promise.resolve({ error: null })),
     purge: stub(() => ok(null)),
+    staleAccounts: stub(() => ok([])),
+    deleteAccount: stub(() => Promise.resolve({ error: null })),
     ...overrides,
   }
 }
@@ -117,7 +119,7 @@ describe('inviteMember', () => {
     expect(mail.sent[0]?.text).toContain('boss@example.com invited you to join Acme')
   })
 
-  it('points an existing account at the site, with no sign-up token', async () => {
+  it('points an existing account at the site, with no sign-up token, and says signing in adds them', async () => {
     const admin = adminDb({ accountState: stub(() => ok('confirmed')) })
     const mail = mailer()
 
@@ -129,7 +131,7 @@ describe('inviteMember', () => {
     expect(mail.sent).toHaveLength(1)
     expect(mail.sent[0]?.to).toBe('new@example.com')
     expect(mail.sent[0]?.text).toContain('Bo Boss (boss@example.com) invited you to join Acme')
-    expect(mail.sent[0]?.text).toContain('open Invitations')
+    expect(mail.sent[0]?.text).toContain('you are added to the organization straight away')
     expect(mail.sent[0]?.text).not.toMatch(/token_hash|type=invite/i)
     expect(mail.sent[0]?.html.match(/href="([^"]*)"/g)).toEqual([`href="${SITE}"`])
   })
@@ -566,6 +568,53 @@ describe('runMaintenance', () => {
     expect(vi.mocked(admin.removeObjects).mock.calls.map((call) => call[1].length)).toEqual([
       100, 100, 50,
     ])
+  })
+
+  it('removes the accounts the database lists, and reports how many', async () => {
+    const admin = adminDb({
+      staleAccounts: stub(() => ok([{ stale_user_id: 'u-1' }, { stale_user_id: 'u-2' }])),
+    })
+
+    const report = await runMaintenance(admin, mailer(), SITE)
+
+    expect(admin.staleAccounts).toHaveBeenCalledWith(20)
+    expect(admin.deleteAccount).toHaveBeenCalledTimes(2)
+    expect(admin.deleteAccount).toHaveBeenCalledWith('u-1')
+    expect(admin.deleteAccount).toHaveBeenCalledWith('u-2')
+    expect(report.accountsRemoved).toBe(2)
+    expect(report.accountsFailed).toBe(0)
+  })
+
+  it('removes nothing when the database lists nothing', async () => {
+    const admin = adminDb()
+
+    const report = await runMaintenance(admin, mailer(), SITE)
+
+    expect(admin.deleteAccount).not.toHaveBeenCalled()
+    expect(report.accountsRemoved).toBe(0)
+  })
+
+  it('keeps going when one account cannot be removed, without leaking why', async () => {
+    const admin = adminDb({
+      staleAccounts: stub(() => ok([{ stale_user_id: 'u-1' }, { stale_user_id: 'u-2' }])),
+      deleteAccount: vi
+        .fn<AdminDb['deleteAccount']>()
+        .mockResolvedValueOnce({ error: { message: 'secret internal detail' } })
+        .mockResolvedValueOnce({ error: null }),
+    })
+
+    const report = await runMaintenance(admin, mailer(), SITE)
+
+    expect(report.accountsFailed).toBe(1)
+    expect(report.accountsRemoved).toBe(1)
+    expect(JSON.stringify(report)).not.toContain('secret')
+  })
+
+  it('never deletes an account itself when the list cannot be read', async () => {
+    const admin = adminDb({ staleAccounts: stub(() => fail('42501', 'denied')) })
+
+    await expect(runMaintenance(admin, mailer(), SITE)).rejects.toMatchObject({ status: 403 })
+    expect(admin.deleteAccount).not.toHaveBeenCalled()
   })
 
   it('keeps going when one organization fails', async () => {

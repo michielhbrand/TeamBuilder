@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from '@/components/AuthShell.vue'
+import { OPEN_FAILED_MESSAGE } from '@/lib/chunk-error'
 import { safeRedirect } from '@/lib/route-policy'
 import { isValidEmail } from '@/lib/validation'
 import { useAuthStore } from '@/stores/auth'
@@ -15,6 +16,7 @@ onMounted(() => auth.clearError())
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
+const openError = ref('')
 const form = ref<{ validate: () => Promise<{ valid: boolean }> } | null>(null)
 
 const emailRules = [
@@ -25,6 +27,7 @@ const emailRules = [
 const passwordRules = [(value: string) => Boolean(value) || 'Password is required']
 
 async function submit(): Promise<void> {
+  openError.value = ''
   const validation = await form.value?.validate()
   if (!validation?.valid) {
     return
@@ -35,7 +38,12 @@ async function submit(): Promise<void> {
     return
   }
 
-  await router.replace(safeRedirect(route.query.redirect))
+  try {
+    await router.replace(safeRedirect(route.query.redirect))
+  } catch {
+    // The password was right but the next screen could not open. Say so instead of staying silent.
+    openError.value = OPEN_FAILED_MESSAGE
+  }
 }
 </script>
 
@@ -52,8 +60,8 @@ async function submit(): Promise<void> {
       </div>
     </div>
 
-    <v-alert v-if="auth.error" class="mb-5" density="compact" type="error">
-      {{ auth.error }}
+    <v-alert v-if="auth.error || openError" class="mb-5" density="compact" type="error">
+      {{ auth.error || openError }}
     </v-alert>
 
     <v-form ref="form" class="auth-form" @submit.prevent="submit">

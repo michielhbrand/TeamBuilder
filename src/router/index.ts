@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { RELOAD_FLAG, shouldReloadForNewVersion } from '@/lib/chunk-error'
 import { decideRoute } from '@/lib/route-policy'
 import { useBoardsStore } from '@/stores/boards'
 import { useMfaStore } from '@/stores/mfa'
@@ -100,6 +101,22 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+})
+
+// A page left open across a deploy cannot load screens from the old build. Reload once to pick up the
+// new version (the session survives a reload); a second failure falls through to the screen's message.
+router.onError((error) => {
+  if (shouldReloadForNewVersion(error, window.sessionStorage)) {
+    window.location.reload()
+  }
+})
+
+router.afterEach(() => {
+  try {
+    window.sessionStorage.removeItem(RELOAD_FLAG)
+  } catch {
+    // Storage can be unavailable in private modes; nothing to clear.
+  }
 })
 
 const SECOND_FACTOR_ROUTES = new Set(['set-password', 'mfa-setup', 'mfa-challenge'])

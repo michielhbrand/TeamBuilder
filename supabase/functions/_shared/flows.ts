@@ -31,6 +31,8 @@ export interface AdminDb {
   ): RpcResult<Array<{ storage_bucket: string; storage_path: string }>>
   removeObjects(bucket: string, paths: string[]): Promise<{ error: { message?: string } | null }>
   purge(organizationId: string): RpcResult<null>
+  staleAccounts(limit: number): RpcResult<Array<{ stale_user_id: string }>>
+  deleteAccount(userId: string): Promise<{ error: { message?: string } | null }>
 }
 
 function check<T>(result: { data: T | null; error: RpcError | null }): T | null {
@@ -183,6 +185,8 @@ export interface MaintenanceReport {
   mailFailed: number
   purged: number
   purgeFailed: number
+  accountsRemoved: number
+  accountsFailed: number
 }
 
 export async function runMaintenance(
@@ -196,6 +200,8 @@ export async function runMaintenance(
     mailFailed: 0,
     purged: 0,
     purgeFailed: 0,
+    accountsRemoved: 0,
+    accountsFailed: 0,
   }
 
   report.reminders = Number(check(await admin.queueDeletionReminders()) ?? 0)
@@ -255,6 +261,22 @@ export async function runMaintenance(
     } catch {
       report.purgeFailed += 1
       console.error('purge failed for an organization')
+    }
+  }
+
+  // Accounts that belong to nobody are removed so the user list does not fill up with people who left or
+  // never finished signing up. The database decides which accounts qualify (public.stale_accounts), and
+  // removing an account never touches an organization, its data, or its audit log.
+  const stale = check(await admin.staleAccounts(20)) ?? []
+
+  for (const item of stale) {
+    const { error } = await admin.deleteAccount(item.stale_user_id)
+
+    if (error) {
+      report.accountsFailed += 1
+      console.error('an unused account could not be removed')
+    } else {
+      report.accountsRemoved += 1
     }
   }
 

@@ -57,9 +57,11 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     storeActiveOrganization(active)
   }
 
-  // Signing up from an invitation is the acceptance: before reading memberships, join the person to the
-  // organizations that invited this address. It is best effort. If it fails, the person simply has no
-  // organization yet, and the Invitations page still works.
+  // Signing in with an invited address is the acceptance: before reading memberships, join the person to
+  // the organizations that invited it (the database does this only once the address is confirmed and any
+  // required second factor is done). It runs on every load and every focus refresh, so someone who is
+  // invited while already signed in joins without reloading. It is best effort: if it fails, the person
+  // simply is not added yet, and the Invitations page still works.
   async function claimWaitingInvitations(): Promise<void> {
     try {
       const claimed = await api.claimInvitations()
@@ -112,11 +114,7 @@ export const useOrganizationsStore = defineStore('organizations', () => {
     loading.value = true
 
     try {
-      if (memberships.value.length === 0) {
-        await load()
-      } else {
-        applyMemberships(await api.fetchMemberships())
-      }
+      await load()
 
       initialized.value = true
       error.value = null

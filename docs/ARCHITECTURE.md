@@ -266,12 +266,18 @@ Organization lifecycle (all through RPCs, never direct writes):
 - Join: `create_invitation` (admin or member, never owner), `my_pending_invitations`,
   `claim_my_invitations`, `accept_invitation`, `decline_invitation`, `revoke_invitation`,
   `list_invitations`. An invitation is bound to the signed-in user's confirmed e-mail and expires
-  after seven days. `create_invitation` records whether the address already had a confirmed account
-  (`auto_join`): if not, the person joins by following the e-mailed link, setting a password, and
-  finishing any required second factor (`claim_my_invitations`, called by the organizations store
-  before it reads memberships, best effort and silent at aal1 while MFA is required). If they did,
-  they accept on the Invitations page. A joined person sees a one-time welcome banner. Role changes
-  send no e-mail.
+  after seven days. Signing in with that address is the acceptance: `claim_my_invitations`, called by the
+  organizations store before it reads memberships (on every load and window focus, best effort), joins
+  the person to every organization that invited them, for new and existing accounts alike. It does
+  nothing at the first factor while MFA is required, and it skips (leaves pending) an organization whose
+  name clashes with one the person already belongs to. A joined person sees a one-time welcome banner.
+  Role changes send no e-mail.
+- Accounts are never deleted when a person is removed: an account is a global identity that may belong to
+  other organizations or be invited again. `public.stale_accounts()` (service role only) lists accounts
+  that belong to nobody (no membership, including an organization in its deletion grace period, no
+  unexpired invitation, no creation grant, no ownership transfer) and are either unconfirmed for 14 days
+  or have not signed in for 30 days; the maintenance function deletes up to 20 of them per run through the
+  admin API. Organizations and their audit log are untouched.
 - The invitation e-mail is sent by `invite-member` through our SMTP account (not by Supabase): it
   creates the unconfirmed account and a one-time token with `generateLink`, and builds a link to the
   site root (`?token_hash=...&type=invite`) that the app redeems only when the person presses Continue,

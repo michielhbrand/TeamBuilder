@@ -159,21 +159,32 @@ describe('organizations store', () => {
       expect(organizations.joined).toEqual([])
     })
 
-    it('claims again on a refresh only while the person has no organization', async () => {
-      mocks.fetchMemberships.mockResolvedValue([])
+    it('claims on every refresh too, so a person invited while signed in joins without reloading', async () => {
       const organizations = useOrganizationsStore()
       await organizations.initialize()
       expect(mocks.claimInvitations).toHaveBeenCalledTimes(1)
 
+      mocks.claimInvitations.mockResolvedValue([
+        { id: 'org-design', name: 'Design', role: 'member' },
+      ])
+      mocks.fetchMemberships.mockResolvedValue([design, engineering])
       await organizations.refresh()
+
       expect(mocks.claimInvitations).toHaveBeenCalledTimes(2)
+      expect(organizations.joined).toEqual([{ id: 'org-design', name: 'Design', role: 'member' }])
+    })
 
-      mocks.fetchMemberships.mockResolvedValue([design])
-      await organizations.refresh()
-      expect(mocks.claimInvitations).toHaveBeenCalledTimes(3)
+    it('does not move someone who already has an organization to the one they just joined', async () => {
+      window.localStorage.setItem('teambuilder.activeOrganizationId', 'org-engineering')
+      const organizations = useOrganizationsStore()
+      await organizations.initialize()
+      mocks.claimInvitations.mockResolvedValue([
+        { id: 'org-design', name: 'Design', role: 'member' },
+      ])
 
       await organizations.refresh()
-      expect(mocks.claimInvitations).toHaveBeenCalledTimes(3)
+
+      expect(organizations.activeOrganizationId).toBe('org-engineering')
     })
 
     it('shows the welcome once, then forgets it, and clears it on reset', async () => {
