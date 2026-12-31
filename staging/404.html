@@ -1,9 +1,19 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-ciMORBltzMRHavWsQqY6VwZ7yWPykra227Jyq5lzkpo='; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://pmowsjyhabzhmaeivomf.supabase.co; font-src 'self' data:; connect-src 'self' https://pmowsjyhabzhmaeivomf.supabase.co wss://pmowsjyhabzhmaeivomf.supabase.co https://api.pwnedpasswords.com; frame-src https://pmowsjyhabzhmaeivomf.supabase.co blob:; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
     <meta charset="UTF-8" />
     <script>
       ;(function () {
+        if (window.top !== window.self) {
+          document.documentElement.style.display = 'none'
+          try {
+            window.top.location.replace(window.self.location.href)
+          } catch (error) {
+            return
+          }
+        }
+
         var base = '/TeamBuilder/staging/'
         var target = new URLSearchParams(window.location.search).get('__tb_path')
 
@@ -27,16 +37,16 @@
       content="TeamBuilder is a recruitment platform workspace built with Vue 3, Supabase, and GitHub Pages."
     />
     <title>TeamBuilder | Recruitment platform</title>
-    <script type="module" crossorigin src="/TeamBuilder/staging/assets/index-Cf3KKnhD.js"></script>
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/rolldown-runtime-BCiCTKAo.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/organization-admin-api-DFmauXxn.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/theme-94XkGfkN.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/useApi-CUWMwLLw-B8ve9U14.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/layout-BvShYOBg.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/display-CTAWuwZF.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/chunk-error-DpXeyVWA.js">
+    <script type="module" crossorigin src="/TeamBuilder/staging/assets/index-BQ7IrWvd.js"></script>
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/rolldown-runtime-DUjHZjTj.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/organization-admin-api-CS53mbf0.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/theme-x_pi2Op4.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/useApi-CUWMwLLw-N_trQyP2.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/layout-C-VDKjm9.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/display-DLCWip5y.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/chunk-error-CXkh4Ha8.js">
     <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/route-policy-Dvs2Sq2w.js">
-    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/goto-B2LvKUZG.js">
+    <link rel="modulepreload" crossorigin href="/TeamBuilder/staging/assets/goto-C4HwRKV4.js">
     <link rel="stylesheet" crossorigin href="/TeamBuilder/staging/assets/index-BP_Xrn2_.css">
   </head>
   <body>
